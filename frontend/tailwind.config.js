@@ -1,29 +1,44 @@
 /** @type {import('tailwindcss').Config} */
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        // Fresh clinical green (DocuVerse-style), with lime + coral accents for vitals.
-        brand: {
-          50: "#ebfaf2", 100: "#cff3e0", 200: "#a2e6c4", 300: "#6dd3a3", 400: "#39bb80",
-          500: "#1ea468", 600: "#148653", 700: "#136a45", 800: "#13553a", 900: "#0f3f2c", 950: "#082519",
-        },
-        lime: { 200: "#eefabf", 300: "#e2f58f", 400: "#d2ec5c" },
-        coral: { 50: "#fff1ef", 100: "#ffdfda", 400: "#f8796b", 500: "#ef5544", 600: "#d63c2c" },
-        ink: { DEFAULT: "#121a26", soft: "#566072", faint: "#8a93a3" },
-        line: "#e6eaf0",
-        canvas: "#eef2f6",
+        // Every colour reads a CSS variable from index.css, so light and dark share class names.
+        brand: Object.fromEntries([50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950].map((n) => [n, v(`brand-${n}`)])),
+        lime: { 200: "#eefabf", 300: "#e2f58f", 400: "#d2ec5c", soft: v("lime-soft") },
+        // Coral is the old name for the danger tone; kept so existing classes keep working.
+        coral: { 50: v("danger-bg"), 100: v("danger-line"), 400: v("danger"), 500: v("danger"), 600: v("danger") },
+        ink: { DEFAULT: v("ink"), soft: v("ink-2"), faint: v("ink-3") },
+        line: { DEFAULT: v("line"), 2: v("line-2") },
+        field: v("field"),
+        canvas: v("bg"),
+        surface: v("surface"),
+        sunk: v("sunk"),
+        raise: v("raise"),
+        "on-brand": v("on-brand"),
+        deep: { a: v("deep-a"), b: v("deep-b") },
+        warn: { DEFAULT: v("warn"), bg: v("warn-bg"), line: v("warn-line") },
+        info: { DEFAULT: v("info"), bg: v("info-bg"), line: v("info-line") },
+        vio: { DEFAULT: v("vio"), bg: v("vio-bg"), line: v("vio-line") },
+        danger: { DEFAULT: v("danger"), bg: v("danger-bg"), line: v("danger-line") },
+        neutral: v("neutral"),
+        st: { decay: v("st-decay"), fill: v("st-fill"), rct: v("st-rct"), crown: v("st-crown"), missing: v("st-missing") },
+        av: { 1: v("av-1"), 2: v("av-2"), 3: v("av-3"), 4: v("av-4"), 5: v("av-5") },
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', "Inter", "system-ui", "sans-serif"],
         display: ['"Urbanist"', '"Plus Jakarta Sans"', "system-ui", "sans-serif"],
       },
-      borderRadius: { xl: "0.875rem", "2xl": "1.125rem", "3xl": "1.625rem", "4xl": "2rem" },
+      borderRadius: { xl: "0.75rem", "2xl": "1.125rem", "3xl": "1.5rem", "4xl": "2rem" },
       boxShadow: {
-        card: "0 1px 2px rgba(16,24,40,0.03), 0 8px 24px -12px rgba(16,24,40,0.10)",
-        float: "0 2px 6px rgba(16,24,40,0.04), 0 24px 48px -20px rgba(16,24,40,0.22)",
-        pop: "0 18px 48px -12px rgba(16,24,40,0.28)",
+        card: "var(--shadow-sm)",
+        float: "var(--shadow)",
+        pop: "var(--shadow-pop)",
+        btn: "0 6px 14px -8px rgba(16,24,40,0.45)",
+        seg: "0 1px 3px rgba(16,24,40,0.14)",
         glow: "0 10px 30px -8px rgba(30,164,104,0.55)",
         "glow-sm": "0 6px 16px -6px rgba(30,164,104,0.6)",
         inset: "inset 0 1px 0 rgba(255,255,255,0.6)",

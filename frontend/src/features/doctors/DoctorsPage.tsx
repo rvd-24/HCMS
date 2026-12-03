@@ -1,9 +1,9 @@
 import clsx from "clsx";
-import { AlertCircle, KeyRound, Mail, Pencil, Stethoscope, UserPlus } from "lucide-react";
+import { AlertCircle, CalendarDays, Mail, Pencil, Stethoscope, UserPlus } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { DoctorStatusBadge } from "@/components/domain";
-import { EcgLine } from "@/components/viz";
 import { Modal } from "@/components/ui/overlays";
 import { Avatar, Badge, Button, Card, EmptyState, Field, Input, Notice, PageHeader, PageLoader, Select, Toggle } from "@/components/ui/primitives";
 import { DOCTOR_STATUS, doctorName } from "@/lib/format";
@@ -126,7 +126,7 @@ function DoctorFormModal({ doctor, onClose }: { doctor?: Doctor; onClose: () => 
           />
         </Field>
         {!doctor && (
-          <div className="space-y-3 rounded-2xl bg-canvas/70 p-4">
+          <div className="space-y-3 rounded-[18px] bg-sunk p-4">
             <Toggle
               checked={createLogin}
               onChange={setCreateLogin}
@@ -145,69 +145,54 @@ function DoctorFormModal({ doctor, onClose }: { doctor?: Doctor; onClose: () => 
   );
 }
 
-const BANNERS = [
-  "from-brand-400 via-brand-300 to-lime-300",
-  "from-sky-400 via-indigo-300 to-violet-300",
-  "from-amber-300 via-orange-300 to-coral-400",
-  "from-teal-400 via-cyan-300 to-sky-300",
-  "from-violet-400 via-fuchsia-300 to-rose-300",
-];
-const STATUS_RING: Record<DoctorStatus, string> = { available: "bg-emerald-500", in_session: "bg-amber-500", off: "bg-coral-500" };
-
-function DoctorCard({ d, onEdit, index }: { d: Doctor; onEdit: () => void; index: number }) {
-  const banner = BANNERS[[...d.full_name].reduce((a, c) => a + c.charCodeAt(0), 0) % BANNERS.length];
+function DoctorCard({ d, onEdit }: { d: Doctor; onEdit: () => void }) {
   return (
-    <Card
-      className={clsx("lift group relative animate-fade-up overflow-hidden", !d.is_active && "opacity-60")}
-      style={{ animationDelay: `${Math.min(index, 10) * 50}ms` }}
-    >
-      <div className={clsx("relative h-24 bg-gradient-to-br", banner)}>
-        <EcgLine className="absolute inset-x-0 bottom-1 h-12 w-full text-white/50" beats={4} ghost={false} duration={3.4} />
-        <span className="absolute right-4 top-4">
-          <DoctorStatusBadge status={d.status} />
-        </span>
-      </div>
-      <div className="relative px-5 pb-5">
-        <div className="-mt-10 flex items-end justify-between">
-          <span className="relative rounded-full bg-white p-1 shadow-float">
-            <Avatar name={d.full_name} size="xl" className="!ring-0" />
-            <span className="absolute bottom-1.5 right-1.5 flex h-4 w-4">
-              {d.status === "available" && <span className={clsx("absolute inset-0 animate-pulse-ring rounded-full", STATUS_RING[d.status])} />}
-              <span className={clsx("relative h-4 w-4 rounded-full ring-[3px] ring-white", STATUS_RING[d.status])} />
-            </span>
+    <Card className={clsx("flex flex-col gap-3.5 p-[22px]", !d.is_active && "opacity-60")}>
+      <div className="flex items-start justify-between gap-2.5">
+        <span className="flex min-w-0 items-center gap-3">
+          <Avatar name={d.full_name} />
+          <span className="min-w-0 leading-snug">
+            <strong className="block truncate font-semibold text-ink">{doctorName(d.full_name)}</strong>
+            <small className="block truncate text-[13px] text-ink-faint">{d.specialty ?? d.department ?? "Specialty not set"}</small>
           </span>
-          <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit}>
-            Edit
+        </span>
+        {d.is_active ? <DoctorStatusBadge status={d.status} /> : <Badge tone="gray">Inactive</Badge>}
+      </div>
+      <dl className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-sunk px-3 py-2">
+          <dt className="text-xs text-ink-faint">Today</dt>
+          <dd className="font-semibold text-ink">
+            {d.today_count ?? 0} appointment{d.today_count === 1 ? "" : "s"}
+          </dd>
+        </div>
+        <div className="rounded-xl bg-sunk px-3 py-2">
+          <dt className="text-xs text-ink-faint">Login</dt>
+          <dd className="font-semibold text-ink">{d.has_login ? "Active" : "None"}</dd>
+        </div>
+      </dl>
+      {d.email ? (
+        <p className="flex min-w-0 items-center gap-2 text-[13px] text-ink-soft">
+          <Mail className="h-4 w-4 shrink-0 text-ink-faint" />
+          <span className="truncate">{d.email}</span>
+        </p>
+      ) : (
+        <p className="flex items-center gap-2 rounded-xl bg-warn-bg px-2.5 py-2 text-[13px] text-warn">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          No email, so no calendar invites
+          <button type="button" onClick={onEdit} className="ml-auto font-semibold underline underline-offset-[3px]">
+            Add email
+          </button>
+        </p>
+      )}
+      <div className="mt-auto flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" icon={Pencil} onClick={onEdit}>
+          Edit profile
+        </Button>
+        <Link to={`/appointments?doctor=${d.id}`}>
+          <Button size="sm" variant="ghost" icon={CalendarDays}>
+            View schedule
           </Button>
-        </div>
-        <p className="mt-3 truncate font-display text-xl font-semibold text-ink">{doctorName(d.full_name)}</p>
-        <p className="truncate text-sm text-ink-faint">{d.specialty ?? d.department ?? "Specialty not set"}</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <div className="rounded-2xl bg-canvas/80 p-3">
-            <p className="num text-3xl font-normal leading-none text-ink">{d.today_count ?? 0}</p>
-            <p className="mt-1 text-xs text-ink-faint">appointments today</p>
-          </div>
-          <div className="rounded-2xl bg-canvas/80 p-3">
-            <p className="flex items-center gap-1.5 font-semibold text-ink">
-              <KeyRound className="h-4 w-4 text-brand-500" />
-              {d.has_login ? "Active" : "None"}
-            </p>
-            <p className="mt-1 text-xs text-ink-faint">doctor login</p>
-          </div>
-        </div>
-        <div className="mt-3">
-          {d.email ? (
-            <span className="flex min-w-0 items-center gap-2 rounded-2xl px-1 text-xs text-ink-soft">
-              <Mail className="h-3.5 w-3.5 shrink-0 text-ink-faint" />
-              <span className="truncate">{d.email}</span>
-            </span>
-          ) : (
-            <span className="flex items-center gap-1.5 rounded-2xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
-              <AlertCircle className="h-3.5 w-3.5" /> No email — won't get invites
-            </span>
-          )}
-        </div>
-        {!d.is_active && <Badge className="mt-2">Inactive</Badge>}
+        </Link>
       </div>
     </Card>
   );
@@ -217,11 +202,11 @@ export function DoctorsPage() {
   const { data, isLoading } = useDoctors(true);
   const [editing, setEditing] = useState<Doctor | "new" | null>(null);
   const count = (s: DoctorStatus) => data?.filter((d) => d.is_active && d.status === s).length ?? 0;
+  const noEmail = !!data?.length && data.filter((d) => d.is_active).every((d) => !d.email);
 
   return (
     <>
       <PageHeader
-        eyebrow="Hospital"
         title="Doctors"
         subtitle="Profiles, availability and where their notifications go"
         actions={
@@ -231,22 +216,29 @@ export function DoctorsPage() {
         }
       />
       {!!data?.length && (
-        <div className="stagger mb-5 flex flex-wrap gap-2">
+        <div className="mb-4 flex flex-wrap gap-2.5" aria-label="Availability right now">
           {(Object.keys(DOCTOR_STATUS) as DoctorStatus[]).map((s) => (
-            <span key={s} className="flex items-center gap-2.5 rounded-full bg-white py-2 pl-3 pr-4 text-sm shadow-card">
-              <span className={clsx("h-2.5 w-2.5 rounded-full", STATUS_RING[s])} />
-              <span className="text-ink-soft">{DOCTOR_STATUS[s].label}</span>
-              <span className="num text-base font-semibold text-ink">{count(s)}</span>
+            <span key={s} className="flex items-center gap-2.5 rounded-full bg-surface py-2 pl-3 pr-4 text-sm shadow-card">
+              <DoctorStatusBadge status={s} />
+              <b className="font-display text-lg font-semibold text-ink">{count(s)}</b>
             </span>
           ))}
+        </div>
+      )}
+      {noEmail && (
+        <div className="mb-4">
+          <Notice tone="info">
+            None of your doctors has an email address yet, so no one gets calendar invites or the treatment-history PDF. Add an email to each profile to turn
+            these on.
+          </Notice>
         </div>
       )}
       {isLoading ? (
         <PageLoader />
       ) : data?.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {data.map((d, i) => (
-            <DoctorCard key={d.id} d={d} index={i} onEdit={() => setEditing(d)} />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {data.map((d) => (
+            <DoctorCard key={d.id} d={d} onEdit={() => setEditing(d)} />
           ))}
         </div>
       ) : (

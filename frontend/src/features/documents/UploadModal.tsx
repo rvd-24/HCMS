@@ -68,7 +68,7 @@ export function UploadModal({ patientId, onClose }: { patientId?: string; onClos
           }}
           className={clsx(
             "flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors",
-            dragging ? "border-brand-400 bg-brand-50" : "border-line hover:border-brand-300 hover:bg-canvas",
+            dragging ? "border-brand-600 bg-brand-50" : "border-brand-200 bg-raise hover:border-brand-600",
           )}
         >
           <UploadCloud className="h-9 w-9 text-brand-500" />
@@ -80,12 +80,12 @@ export function UploadModal({ patientId, onClose }: { patientId?: string; onClos
         {files.length > 0 && (
           <ul className="space-y-1.5">
             {files.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-lg bg-canvas px-3 py-2 text-sm">
+              <li key={`${f.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-sunk px-3 py-2 text-sm">
                 <FileImage className="h-4 w-4 text-ink-faint" />
                 <span className="min-w-0 flex-1 truncate text-ink">{f.name}</span>
                 {sameSheet && <span className="text-xs text-ink-faint">{i === 0 ? "Front" : `Page ${i + 1}`}</span>}
                 <span className="text-xs text-ink-faint">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
-                <button onClick={() => setFiles((all) => all.filter((_, j) => j !== i))} className="text-ink-faint hover:text-red-500" aria-label="Remove">
+                <button onClick={() => setFiles((all) => all.filter((_, j) => j !== i))} className="text-ink-faint hover:text-danger" aria-label="Remove">
                   <X className="h-4 w-4" />
                 </button>
               </li>

@@ -1,8 +1,7 @@
 import clsx from "clsx";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
 import {
   Activity,
-  ArrowUpRight,
   CalendarCheck2,
   CalendarClock,
   FileScan,
@@ -14,15 +13,13 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuickActions } from "@/app/QuickActions";
-import { AppointmentBadge, Delta, DoctorStatusBadge, PersonCell, StatCard } from "@/components/domain";
-import { CountUp } from "@/components/ui/motion";
+import { AppointmentBadge, Delta, DoctorStatusBadge, StatCard } from "@/components/domain";
 import { Avatar, Button, Card, CardHeader, EmptyState, PageLoader, Segmented } from "@/components/ui/primitives";
-import { BarSpark, EcgLine, LiveDot, QueueGauge, Ring, SERIES_COLORS } from "@/components/viz";
+import { LivePill, QueueGauge, Ring, SERIES_COLORS } from "@/components/viz";
 import { AppointmentDrawer } from "@/features/appointments/AppointmentDrawer";
-import { useAuth } from "@/lib/auth";
 import { doctorName, fmtDateTime, fmtTime } from "@/lib/format";
 import { useAdminDashboard } from "@/lib/queries";
 import type { Appointment, AuditEvent, DoctorStatus } from "@/lib/types";
@@ -32,6 +29,8 @@ export function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** Split a day's appointments the same way the trend chart does: completed / not yet seen / missed. */
 export function queueSegments(today: Appointment[]) {
@@ -45,42 +44,39 @@ export function queueSegments(today: Appointment[]) {
   return [
     { key: "completed", label: "Completed", value: c.completed, color: SERIES_COLORS.completed },
     { key: "open", label: "Not yet seen", value: c.open, color: SERIES_COLORS.open },
-    { key: "missed", label: "Cancelled / no-show", value: c.missed, color: SERIES_COLORS.missed },
+    { key: "missed", label: "Cancelled or no-show", value: c.missed, color: SERIES_COLORS.missed },
   ];
 }
 
-export function QueueCard({ today, title = "Today's queue" }: { today: Appointment[]; title?: string }) {
+export function QueueCard({ today, title = "Today’s queue" }: { today: Appointment[]; title?: string }) {
   const segments = queueSegments(today);
   return (
-    <Card className="flex flex-col p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-xl font-semibold text-ink">{title}</h2>
-        <span className="flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
-          <LiveDot className="scale-75" /> Live
-        </span>
+    <Card className="flex flex-col">
+      <CardHeader title={title} subtitle={`Where today’s ${plural(today.length, "appointment")} stand`} actions={<LivePill />} />
+      <div className="flex flex-1 flex-col px-[22px] pb-[22px]">
+        <div className="mx-auto mt-1 w-full max-w-[240px]">
+          <QueueGauge
+            segments={segments}
+            center={
+              <>
+                <p className="num text-[2.6rem] font-semibold leading-none text-ink">{today.length}</p>
+                <p className="text-[13px] text-ink-soft">appointments today</p>
+              </>
+            }
+          />
+        </div>
+        <ul className="mt-4 grid gap-2 text-sm">
+          {segments.map((s) => (
+            <li key={s.key} className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-2 text-ink-soft">
+                <i className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: s.color }} />
+                {s.label}
+              </span>
+              <b className="font-semibold tabular-nums text-ink">{s.value}</b>
+            </li>
+          ))}
+        </ul>
       </div>
-      <div className="mt-6 flex-1">
-        <QueueGauge
-          segments={segments}
-          center={
-            <>
-              <p className="num text-5xl font-normal text-ink">
-                <CountUp value={today.length} />
-              </p>
-              <p className="text-xs text-ink-soft">appointments today</p>
-            </>
-          }
-        />
-      </div>
-      <ul className="mt-6 space-y-2.5">
-        {segments.map((s) => (
-          <li key={s.key} className="flex items-center gap-3 text-sm">
-            <span className="h-3 w-3 rounded-full" style={{ background: s.color }} />
-            <span className="flex-1 text-ink-soft">{s.label}</span>
-            <span className="num text-base font-semibold text-ink">{s.value}</span>
-          </li>
-        ))}
-      </ul>
     </Card>
   );
 }
@@ -94,24 +90,23 @@ const ENTITY_ICON: Record<string, LucideIcon> = {
   user: ShieldCheck,
 };
 
-export function ActivityTimeline({ events }: { events: AuditEvent[] }) {
-  if (!events.length) return <p className="px-6 pb-6 text-sm text-ink-faint">Nothing yet — bookings, uploads and edits will show up here.</p>;
+export function ActivityTimeline({ events, className }: { events: AuditEvent[]; className?: string }) {
+  if (!events.length) return <p className="px-2 py-6 text-center text-sm text-ink-soft">Nothing yet. Bookings, uploads and edits will show up here.</p>;
   return (
-    <ol className="relative px-6 pb-6">
-      <span className="absolute bottom-8 left-[43px] top-2 w-px bg-gradient-to-b from-line via-line to-transparent" />
-      {events.map((e, i) => {
+    <ol className={clsx("grid", className)}>
+      {events.map((e) => {
         const Icon = ENTITY_ICON[e.entity_type] ?? History;
         return (
-          <li key={e.id} className="relative flex animate-fade-up gap-3 py-2.5" style={{ animationDelay: `${i * 50}ms` }}>
-            <span className="relative z-[1] flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-brand-600 shadow-card ring-1 ring-line">
+          <li key={e.id} className="flex gap-3 border-t border-line py-3 first:border-t-0 first:pt-0">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sunk text-ink-soft">
               <Icon className="h-4 w-4" />
             </span>
-            <div className="min-w-0 pt-0.5">
+            <div className="min-w-0">
               <p className="text-sm text-ink">
                 <span className="font-semibold">{e.actor}</span> <span className="text-ink-soft">{e.action.replace(/[._]/g, " ")}</span>
               </p>
-              {e.summary && <p className="truncate text-xs text-ink-faint">{e.summary}</p>}
-              <p className="mt-0.5 text-[11px] font-medium text-ink-faint">{fmtDateTime(e.created_at)}</p>
+              {e.summary && <p className="truncate text-[13px] text-ink-soft">{e.summary}</p>}
+              <p className="mt-0.5 text-xs text-ink-faint">{fmtDateTime(e.created_at)}</p>
             </div>
           </li>
         );
@@ -120,10 +115,7 @@ export function ActivityTimeline({ events }: { events: AuditEvent[] }) {
   );
 }
 
-const STATUS_PULSE: Record<DoctorStatus, string> = { available: "bg-emerald-500", in_session: "bg-amber-500", off: "bg-coral-500" };
-
 export function AdminDashboard() {
-  const { user } = useAuth();
   const { data, isLoading } = useAdminDashboard();
   const { openBooking, openUpload } = useQuickActions();
   const navigate = useNavigate();
@@ -131,75 +123,65 @@ export function AdminDashboard() {
   const [selected, setSelected] = useState<Appointment | null>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const todayKey = format(new Date(), "yyyy-MM-dd");
-  const ahead = useMemo(() => (data?.trend ?? []).filter((p) => p.date >= todayKey).slice(0, 7), [data, todayKey]);
-
   if (isLoading || !data) return <PageLoader label="Loading your clinic" />;
   const { kpis } = data;
   const doctors = data.doctors.filter((d) => doctorFilter === "all" || d.status === doctorFilter);
   const available = data.doctors.filter((d) => d.status === "available").length;
   const donePct = kpis.today_total ? Math.round((kpis.completed_today / kpis.today_total) * 100) : 0;
+  const allFree = available === data.doctors.length && available > 0;
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {/* Hero + queue */}
-      <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
-        <section className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-brand-950 via-brand-800 to-brand-500 p-7 text-white shadow-float sm:p-9">
-          <div className="pointer-events-none absolute -right-20 -top-24 h-80 w-80 animate-blob rounded-full bg-lime-300/25 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-72 w-72 animate-blob rounded-full bg-sky-300/20 blur-3xl [animation-delay:-6s]" />
-          <EcgLine className="pointer-events-none absolute inset-x-0 bottom-6 h-24 w-full text-white/25" beats={9} strokeWidth={1.6} duration={5} />
-          <div className="relative flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-xl">
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-                <LiveDot color="bg-lime-300" /> {format(new Date(), "EEEE, d MMMM")}
-              </p>
-              <h1 className="mt-3 font-display text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl">
-                {greeting()}, {user?.full_name.split(" ")[0]}
-              </h1>
-              <p className="mt-3 text-white/80">
-                {kpis.today_total
-                  ? `${kpis.today_total} appointment${kpis.today_total === 1 ? "" : "s"} today · ${kpis.checked_in} in the building · ${available} doctor${available === 1 ? "" : "s"} free right now.`
-                  : `A quiet day so far — ${available} doctor${available === 1 ? "" : "s"} free right now.`}
-              </p>
-              <div className="mt-7 flex flex-wrap gap-2.5">
-                <Button
-                  size="lg"
-                  icon={CalendarCheck2}
-                  className="!bg-none !bg-white !text-brand-800 !shadow-none hover:!bg-lime-200"
-                  onClick={() => openBooking()}
-                >
-                  Book appointment
-                </Button>
-                <Button size="lg" icon={FileScan} className="glass-dark !bg-none !shadow-none hover:!bg-white/20" onClick={() => openUpload()}>
-                  Upload prescription
-                </Button>
-              </div>
-            </div>
-            <div className="glass-dark flex items-center gap-4 self-start rounded-3xl p-4 lg:self-auto">
-              <Ring value={kpis.completed_today} max={kpis.today_total} size={84} stroke={8} color="#d2ec5c">
-                <span className="num text-xl font-semibold">{donePct}%</span>
-              </Ring>
-              <div>
-                <p className="text-xs text-white/70">Day progress</p>
-                <p className="font-display text-2xl font-semibold">
-                  {kpis.completed_today}
-                  <span className="text-base font-normal text-white/70"> / {kpis.today_total} seen</span>
-                </p>
-              </div>
+      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" aria-label="Today">
+        <div className="relative grid items-end gap-5 overflow-hidden rounded-3xl bg-[linear-gradient(150deg,rgb(var(--deep-a)),rgb(var(--deep-b)))] p-7 text-white md:grid-cols-[minmax(0,1fr)_auto]">
+          <div>
+            <h1 className="font-display text-[clamp(2rem,3.2vw,2.6rem)] font-medium leading-[1.05] tracking-[-0.025em] text-white">{greeting()}</h1>
+            <p className="mt-2.5 flex items-center gap-2.5 text-sm font-semibold">
+              {format(new Date(), "EEEE, d MMMM")}
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-[5px] text-xs font-semibold text-white">
+                <span className="h-[7px] w-[7px] rounded-full bg-lime-300" />
+                Live
+              </span>
+            </p>
+            <p className="mt-2.5 max-w-[42ch] text-white/90">
+              {kpis.today_total
+                ? `${plural(kpis.today_total, "appointment")} today · ${plural(kpis.checked_in, "patient")} checked in · ${
+                    allFree ? `all ${available} doctors` : plural(available, "doctor")
+                  } free right now.`
+                : `A quiet day so far. ${plural(available, "doctor")} free right now.`}
+            </p>
+            <div className="mt-[22px] flex flex-wrap gap-2">
+              <Button icon={CalendarCheck2} className="!bg-white !text-[#121A26] !shadow-none hover:!bg-lime-300" onClick={() => openBooking()}>
+                Book appointment
+              </Button>
+              <Button icon={FileScan} className="!bg-white/15 !text-white !shadow-none ring-1 ring-inset ring-white/30 hover:!bg-white/20" onClick={() => openUpload()}>
+                Upload prescription
+              </Button>
             </div>
           </div>
-        </section>
+          <div className="flex items-center gap-3.5 self-start rounded-[18px] bg-white/10 px-[18px] py-3.5 ring-1 ring-inset ring-white/20 md:self-auto">
+            <Ring value={kpis.completed_today} max={kpis.today_total} size={64} stroke={7} color="#e2f58f" />
+            <span>
+              <span className="block text-[13px] text-white/90">Day progress</span>
+              <strong className="block font-display text-xl font-semibold text-white">
+                {kpis.completed_today} of {kpis.today_total} seen
+              </strong>
+              <span className="block text-[13px] text-white/90">{donePct}%</span>
+            </span>
+          </div>
+        </div>
         <QueueCard today={data.today} />
-      </div>
+      </section>
 
       {/* KPI tiles */}
-      <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key numbers">
         <StatCard
           featured
           icon={Users}
-          label="Today's appointments"
+          label="Today’s appointments"
           value={kpis.today_total}
-          hint={<Delta value={kpis.today_total - kpis.today_total_yesterday} featured />}
+          hint={<Delta value={kpis.today_total - kpis.today_total_yesterday} />}
           onClick={() => navigate("/appointments")}
         />
         <StatCard
@@ -208,22 +190,12 @@ export function AdminDashboard() {
           value={kpis.checked_in}
           hint={`${kpis.completed_today} completed today`}
           chart={
-            <div>
-              <div className="h-2 overflow-hidden rounded-full bg-ink/[0.06]">
-                <div className="h-full origin-left animate-grow-x rounded-full bg-gradient-to-r from-brand-300 to-brand-500" style={{ width: `${donePct}%` }} />
-              </div>
-              <p className="mt-1.5 text-[11px] text-ink-faint">{donePct}% of today's list seen</p>
+            <div className="h-2 overflow-hidden rounded-full bg-sunk ring-1 ring-inset ring-line" role="img" aria-label={`${donePct}% of today’s list seen`}>
+              <i className="block h-full rounded-full bg-brand-600" style={{ width: `${donePct}%` }} />
             </div>
           }
         />
-        <StatCard
-          icon={CalendarClock}
-          label="Next 7 days"
-          value={kpis.upcoming_7d}
-          hint="Upcoming appointments"
-          onClick={() => navigate("/appointments")}
-          chart={<BarSpark data={ahead.map((p) => p.booked)} labels={ahead.map((p) => format(parseISO(p.date), "EEE d"))} highlight={0} height={44} />}
-        />
+        <StatCard icon={CalendarClock} label="Next 7 days" value={kpis.upcoming_7d} hint="Upcoming appointments" onClick={() => navigate("/appointments")} />
         <StatCard
           icon={FileScan}
           label="Awaiting review"
@@ -231,49 +203,46 @@ export function AdminDashboard() {
           hint={kpis.pending_review ? "Prescriptions to confirm" : "Inbox is clear"}
           onClick={() => navigate("/prescriptions")}
           chart={
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-2xl bg-canvas px-3 py-2">
-                <p className="text-ink-faint">Patients</p>
-                <p className="num text-lg font-semibold text-ink">{kpis.patients_total}</p>
+            <div className="grid grid-cols-2 gap-2 text-xs text-ink-soft">
+              <div className="rounded-xl bg-sunk px-2.5 py-2">
+                <b className="block font-display text-lg font-semibold text-ink">{kpis.patients_total}</b>
+                Patients
               </div>
-              <div className="rounded-2xl bg-canvas px-3 py-2">
-                <p className="text-ink-faint">Visits · 30d</p>
-                <p className="num text-lg font-semibold text-ink">{kpis.visits_30d}</p>
+              <div className="rounded-xl bg-sunk px-2.5 py-2">
+                <b className="block font-display text-lg font-semibold text-ink">{kpis.visits_30d}</b>
+                Visits · 30 days
               </div>
             </div>
           }
         />
-      </div>
+      </section>
 
       {/* Trends + doctors */}
-      <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
+      <section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]" aria-label="Trends and doctors">
         <Card>
           <CardHeader
-            icon={Activity}
             title="Appointment trends"
-            subtitle={`Last ${Math.max(0, data.trend.length - 8)} days and the week ahead`}
+            subtitle={`Last ${Math.max(0, data.trend.length - 8)} days, today, and the week ahead`}
             actions={
-              <Link
-                to="/appointments"
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-ink/5 text-ink-soft transition-colors hover:bg-ink hover:text-white"
-                aria-label="Open schedule"
-              >
-                <ArrowUpRight className="h-4 w-4" />
+              <Link to="/appointments">
+                <Button variant="ghost" size="sm">
+                  Open schedule
+                </Button>
               </Link>
             }
           />
-          <div className="px-5 pb-6">
+          <div className="px-[22px] pb-[22px]">
             <TrendChart data={data.trend} />
           </div>
         </Card>
 
-        <Card className="flex flex-col">
+        <Card>
           <CardHeader
-            icon={Stethoscope}
             title="Doctors"
             subtitle={`${available} of ${data.doctors.length} available`}
             actions={
               <Segmented
+                label="Filter doctors"
                 value={doctorFilter}
                 onChange={setDoctorFilter}
                 options={[
@@ -283,99 +252,98 @@ export function AdminDashboard() {
                 ]}
               />
             }
+            className="flex-wrap"
           />
-          <ul className="flex-1 space-y-2 px-4 pb-5">
-            {doctors.map((d, i) => (
-              <li
-                key={d.id}
-                className="group flex animate-fade-up items-center gap-3 rounded-2xl p-2.5 transition-colors hover:bg-canvas"
-                style={{ animationDelay: `${i * 40}ms` }}
-              >
-                <span className="relative">
+          <ul className="grid px-[22px] pb-[22px]">
+            {doctors.map((d) => (
+              <li key={d.id} className="flex items-center gap-3 border-t border-line py-3 first:border-t-0">
+                <span className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar name={d.full_name} />
-                  <span className={clsx("absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-[3px] ring-white", STATUS_PULSE[d.status])} />
+                  <span className="min-w-0 leading-snug">
+                    <strong className="block truncate font-semibold text-ink">{doctorName(d.full_name)}</strong>
+                    <small className="block truncate text-[13px] text-ink-faint">{d.specialty ?? "Specialty not set"}</small>
+                  </span>
                 </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-ink">{doctorName(d.full_name)}</p>
-                  <p className="truncate text-xs text-ink-faint">{d.specialty ?? "General"}</p>
-                </div>
-                <span className="hidden text-right sm:block">
-                  <span className="num block text-lg font-semibold leading-none text-ink">{d.today_count ?? 0}</span>
-                  <span className="text-[10px] text-ink-faint">today</span>
+                <span className="grid shrink-0 justify-items-end gap-1.5">
+                  <span className="whitespace-nowrap text-[13px] text-ink-faint">
+                    <b className="font-display text-base font-semibold text-ink">{d.today_count ?? 0}</b> today
+                  </span>
+                  <DoctorStatusBadge status={d.status} />
                 </span>
-                <DoctorStatusBadge status={d.status} />
               </li>
             ))}
-            {!doctors.length && <li className="py-6 text-center text-sm text-ink-faint">No doctors match this filter.</li>}
+            {!doctors.length && <li className="py-4 text-sm text-ink-faint">No doctors are in session right now.</li>}
           </ul>
         </Card>
-      </div>
+      </section>
 
       {/* Bookings + activity */}
-      <div className="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
-        <Card className="overflow-hidden">
+      <section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]" aria-label="Bookings and activity">
+        <Card>
           <CardHeader
             icon={CalendarCheck2}
-            title="Today's bookings"
-            subtitle={`${data.today.length} appointment${data.today.length === 1 ? "" : "s"}`}
+            title="Today’s bookings"
+            subtitle={plural(data.today.length, "appointment")}
             actions={
               <Link to="/appointments">
-                <Button variant="secondary" size="sm" icon={ArrowUpRight}>
+                <Button variant="ghost" size="sm">
                   Open schedule
                 </Button>
               </Link>
             }
           />
           {data.today.length ? (
-            <div className="overflow-x-auto">
-              <table className="table-base">
-                <thead>
-                  <tr>
-                    <th>Time</th>
-                    <th>Patient</th>
-                    <th>Doctor · reason</th>
-                    <th>Status</th>
-                    <th className="text-right" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {(showAll ? data.today : data.today.slice(0, 8)).map((a) => (
-                    <tr key={a.id}>
-                      <td className="whitespace-nowrap">
-                        <span className="rounded-full bg-ink/[0.05] px-2.5 py-1 text-xs font-bold text-ink">{fmtTime(a.start_at)}</span>
-                      </td>
-                      <td>
-                        <PersonCell name={a.patient.full_name} sub={a.patient.mrn ?? undefined} href={`/patients/${a.patient.id}`} />
-                      </td>
-                      <td className="max-w-[220px]">
-                        <span className="block truncate text-sm font-medium text-ink">{doctorName(a.doctor?.full_name)}</span>
-                        <span className="block truncate text-xs text-ink-faint">{a.reason}</span>
-                      </td>
-                      <td>
-                        <AppointmentBadge status={a.status} />
-                      </td>
-                      <td className="text-right">
-                        <button
-                          onClick={() => setSelected(a)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-brand-500 text-white shadow-glow-sm transition-transform hover:scale-110"
-                          aria-label={`Details for ${a.patient.full_name}`}
-                        >
-                          <ArrowUpRight className="h-4 w-4" />
-                        </button>
-                      </td>
+            <>
+              <div className="overflow-x-auto">
+                <table className="table-base min-w-[560px]">
+                  <caption className="sr-only">Today’s bookings</caption>
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Patient</th>
+                      <th>Doctor · reason</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {(showAll ? data.today : data.today.slice(0, 8)).map((a) => (
+                      <tr key={a.id}>
+                        <td className="whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setSelected(a)}
+                            className="font-semibold tabular-nums text-ink hover:underline"
+                            aria-label={`${fmtTime(a.start_at)}, details for ${a.patient.full_name}`}
+                          >
+                            {fmtTime(a.start_at)}
+                          </button>
+                        </td>
+                        <td>
+                          <Link to={`/patients/${a.patient.id}`} className="font-semibold text-ink hover:underline">
+                            {a.patient.full_name}
+                          </Link>
+                          {a.patient.mrn && <span className="block text-[13px] text-ink-faint">{a.patient.mrn}</span>}
+                        </td>
+                        <td className="max-w-[260px]">
+                          <span className="block truncate">{doctorName(a.doctor?.full_name)}</span>
+                          {a.reason && <span className="block truncate text-[13px] text-ink-faint">{a.reason}</span>}
+                        </td>
+                        <td>
+                          <AppointmentBadge status={a.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               {data.today.length > 8 && (
-                <button
-                  onClick={() => setShowAll((v) => !v)}
-                  className="w-full border-t border-line/70 py-3 text-sm font-semibold text-brand-700 transition-colors hover:bg-brand-50/60"
-                >
-                  {showAll ? "Show fewer" : `Show all ${data.today.length}`}
-                </button>
+                <div className="mx-[22px] mb-3 flex justify-center border-t border-line pt-3">
+                  <Button variant="ghost" size="sm" onClick={() => setShowAll((v) => !v)}>
+                    {showAll ? "Show fewer" : `Show all ${data.today.length}`}
+                  </Button>
+                </div>
               )}
-            </div>
+            </>
           ) : (
             <EmptyState
               icon={CalendarCheck2}
@@ -388,17 +356,21 @@ export function AdminDashboard() {
 
         <Card>
           <CardHeader
-            icon={History}
+            icon={Activity}
             title="Recent activity"
             actions={
-              <Link to="/activity" className="rounded-full px-3 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50">
-                View all
+              <Link to="/activity">
+                <Button variant="ghost" size="sm">
+                  View all
+                </Button>
               </Link>
             }
           />
-          <ActivityTimeline events={data.activity} />
+          <div className="px-[22px] pb-[22px]">
+            <ActivityTimeline events={data.activity} />
+          </div>
         </Card>
-      </div>
+      </section>
       {selected && <AppointmentDrawer appointmentId={selected.id} initial={selected} onClose={() => setSelected(null)} />}
     </div>
   );

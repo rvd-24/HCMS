@@ -1,4 +1,4 @@
-// Right-hand panel on the patient profile: the radiographs for the tooth picked on the 3D model.
+// Scans card on the patient profile: the radiographs for the tooth picked on the chart.
 // An intraoral X-ray is filed against the teeth it shows; an OPG shows the whole mouth, so it
 // appears for every tooth.
 import clsx from "clsx";
@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AuthImage } from "@/components/domain";
 import { Modal } from "@/components/ui/overlays";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, Notice, Segmented, Spinner } from "@/components/ui/primitives";
+import { Badge, Button, Card, CardHeader, Field, Input, Notice, Segmented, Spinner } from "@/components/ui/primitives";
 import { fmtDate } from "@/lib/format";
 import { useDeleteScan, usePatientScans, useUploadScan } from "@/lib/queries";
 import { chartPosition, isTooth, toothName } from "@/lib/teeth";
@@ -88,12 +88,12 @@ function UploadScanModal({ patientId, tooth, onClose }: { patientId: string; too
     >
       <div className="space-y-4">
         {error && <Notice tone="red">{error}</Notice>}
-        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-dashed border-line bg-canvas/60 p-4 text-center transition-colors hover:border-brand-300 hover:bg-brand-50/40">
+        <label className="flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-[18px] border-2 border-dashed border-brand-200 bg-raise p-4 text-center transition-colors hover:border-brand-600">
           {preview ? (
             <img src={preview} alt="" className="max-h-48 rounded-lg bg-black object-contain" />
           ) : (
             <>
-              <ImagePlus className="h-7 w-7 text-brand-500" />
+              <ImagePlus className="h-7 w-7 text-brand-700" />
               <span className="text-sm font-medium text-ink">Choose the X-ray or OPG image</span>
               <span className="text-xs text-ink-faint">JPG, PNG or WebP, up to 20 MB</span>
             </>
@@ -155,128 +155,133 @@ export function ScansPanel({ patientId, tooth }: { patientId: string; tooth: num
   }, [tooth, filter]);
 
   return (
-    <Card className="flex min-h-[640px] min-w-0 flex-col">
+    <Card>
       <CardHeader
         icon={ScanLine}
         title="Scans"
-        subtitle={tooth !== null ? `Tooth ${tooth} · ${toothName(tooth)}` : "All teeth — pick a tooth on the model"}
+        subtitle={tooth !== null ? `Tooth ${tooth} · ${toothName(tooth)}` : "All teeth. Pick a tooth on the chart to narrow this down."}
         actions={
           <Button size="sm" icon={Upload} onClick={() => setAdding(true)}>
             Add scan
           </Button>
         }
       />
-      <div className="px-6 pb-3">
+      <div className="px-[22px] pb-[22px]">
         <Segmented
+          label="Scan type"
           value={filter}
           onChange={setFilter}
           options={[
-            { value: "all", label: `All ${forTooth.length}` },
-            { value: "xray", label: `X-ray ${count("xray")}` },
-            { value: "opg", label: `OPG ${count("opg")}` },
+            { value: "all", label: "All", count: forTooth.length },
+            { value: "xray", label: "X-ray", count: count("xray") },
+            { value: "opg", label: "OPG", count: count("opg") },
           ]}
         />
-      </div>
 
-      {isLoading ? (
-        <div className="flex flex-1 items-center justify-center">
-          <Spinner />
-        </div>
-      ) : !active ? (
-        <div className="flex flex-1 items-center justify-center">
-          <EmptyState
-            icon={ScanLine}
-            title={tooth !== null ? `No scans of tooth ${tooth}` : "No scans on file"}
-            description="Add an intraoral X-ray of this tooth, or an OPG of the whole mouth."
-            action={
-              <Button icon={Upload} onClick={() => setAdding(true)}>
-                Add scan
-              </Button>
-            }
-          />
-        </div>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col px-6 pb-6">
-          {/* Radiographs read best on black. */}
-          <button
-            type="button"
-            onClick={() => setViewing(active)}
-            className="group relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-3xl bg-black"
-          >
-            <AuthImage key={active.id} src={fileUrl(active)} alt={active.original_filename} className="max-h-full max-w-full object-contain" />
-            <span className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
-              <Expand className="h-4 w-4" />
+        {isLoading ? (
+          <div className="flex justify-center py-10">
+            <Spinner />
+          </div>
+        ) : !active ? (
+          <div className="mt-3.5 grid justify-items-center gap-2.5 rounded-[18px] border-2 border-dashed border-brand-200 bg-raise px-4 py-8 text-center">
+            <span className="grid h-[52px] w-[52px] place-items-center rounded-2xl bg-brand-50 text-brand-700">
+              <ScanLine className="h-6 w-6" />
             </span>
-          </button>
+            <h3 className="font-display text-lg font-semibold text-ink">{tooth !== null ? `No scans of tooth ${tooth} yet` : "No scans on file yet"}</h3>
+            <p className="max-w-[42ch] text-sm text-ink-soft">Add an intraoral X-ray of this tooth, or an OPG of the whole mouth.</p>
+            <Button size="sm" variant="secondary" icon={Upload} onClick={() => setAdding(true)}>
+              Choose a file
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-3.5 grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            {/* Radiographs read best on black, in either theme. */}
+            <button
+              type="button"
+              onClick={() => setViewing(active)}
+              className="group relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-[18px] bg-black"
+              aria-label="Open scan full size"
+            >
+              <AuthImage key={active.id} src={fileUrl(active)} alt={active.original_filename} className="max-h-full max-w-full object-contain" />
+              <span className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <Expand className="h-4 w-4" />
+              </span>
+            </button>
 
-          <div className="mt-4 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={active.kind === "opg" ? "violet" : "blue"}>{KIND[active.kind].long}</Badge>
-                {active.kind === "xray" &&
-                  active.teeth.map((t) => (
-                    <span
-                      key={t}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={active.kind === "opg" ? "violet" : "blue"}>{KIND[active.kind].long}</Badge>
+                    {active.kind === "xray" &&
+                      active.teeth.map((t) => (
+                        <span
+                          key={t}
+                          className={clsx(
+                            "rounded-full px-2 py-0.5 text-xs font-bold",
+                            tooth !== null && chartPosition(t) === tooth ? "bg-ink text-surface" : "bg-sunk text-ink-soft ring-1 ring-inset ring-line",
+                          )}
+                        >
+                          {t}
+                        </span>
+                      ))}
+                  </div>
+                  <p className="mt-2 text-sm text-ink-soft">{active.taken_on ? `Taken ${fmtDate(active.taken_on)}` : `Uploaded ${fmtDate(active.created_at)}`}</p>
+                  {active.note && <p className="mt-1 text-sm text-ink">{active.note}</p>}
+                </div>
+                {confirmDelete ? (
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      loading={remove.isPending}
+                      onClick={() => remove.mutate(active.id, { onSuccess: () => (toast("Scan deleted"), setConfirmDelete(false)), onError: (e) => toast.error(e.message) })}
+                    >
+                      Delete
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+                      Keep
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    title="Delete scan"
+                    aria-label="Delete scan"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-danger-bg hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {list.length > 1 && (
+                <div className="mt-4 grid grid-cols-3 gap-2 p-1">
+                  {list.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => (setActiveId(s.id), setConfirmDelete(false))}
+                      aria-pressed={s.id === active.id}
                       className={clsx(
-                        "rounded-full px-2 py-0.5 text-[11px] font-bold",
-                        tooth !== null && chartPosition(t) === tooth ? "bg-brand-500 text-white" : "bg-canvas text-ink-soft ring-1 ring-line",
+                        "overflow-hidden rounded-xl bg-black text-left ring-2 ring-offset-2 ring-offset-surface",
+                        s.id === active.id ? "ring-ink" : "ring-transparent hover:ring-line-2",
                       )}
                     >
-                      {t}
-                    </span>
+                      <AuthImage src={fileUrl(s)} alt={s.original_filename} className="aspect-[4/3] w-full object-cover opacity-90" />
+                      <span className="block bg-surface px-2 py-1 text-[11px]">
+                        <span className="font-semibold text-ink">{KIND[s.kind].label}</span>
+                        <span className="text-ink-faint"> · {fmtDate(s.taken_on ?? s.created_at, "d MMM yy")}</span>
+                      </span>
+                    </button>
                   ))}
-              </div>
-              <p className="mt-2 text-sm text-ink-soft">{active.taken_on ? `Taken ${fmtDate(active.taken_on)}` : `Uploaded ${fmtDate(active.created_at)}`}</p>
-              {active.note && <p className="mt-1 text-sm text-ink">{active.note}</p>}
+                </div>
+              )}
             </div>
-            {confirmDelete ? (
-              <div className="flex shrink-0 gap-1">
-                <Button
-                  size="sm"
-                  variant="danger"
-                  loading={remove.isPending}
-                  onClick={() => remove.mutate(active.id, { onSuccess: () => (toast("Scan deleted"), setConfirmDelete(false)), onError: (e) => toast.error(e.message) })}
-                >
-                  Delete
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
-                  Keep
-                </Button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setConfirmDelete(true)}
-                title="Delete scan"
-                aria-label="Delete scan"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-faint hover:bg-coral-50 hover:text-coral-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
           </div>
-
-          {list.length > 1 && (
-            <div className="mt-4 grid grid-cols-3 gap-2 overflow-y-auto p-1">
-              {list.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => (setActiveId(s.id), setConfirmDelete(false))}
-                  className={clsx(
-                    "overflow-hidden rounded-2xl bg-black text-left ring-2 ring-offset-2 ring-offset-white transition-all",
-                    s.id === active.id ? "ring-brand-500" : "ring-transparent hover:ring-brand-200",
-                  )}
-                >
-                  <AuthImage src={fileUrl(s)} alt={s.original_filename} className="aspect-[4/3] w-full object-cover opacity-90" />
-                  <span className="block bg-white px-2 py-1 text-[11px]">
-                    <span className="font-semibold text-ink">{KIND[s.kind].label}</span>
-                    <span className="text-ink-faint"> · {fmtDate(s.taken_on ?? s.created_at, "d MMM yy")}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {adding && <UploadScanModal patientId={patientId} tooth={tooth} onClose={() => setAdding(false)} />}
       {viewing && <ScanViewer scan={viewing} onClose={() => setViewing(null)} />}

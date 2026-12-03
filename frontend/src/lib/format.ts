@@ -47,20 +47,20 @@ export function initials(name: string) {
 export const doctorName = (name: string | null | undefined) => (name ? `Dr. ${name}` : "Unassigned");
 
 export const APPOINTMENT_STATUS: Record<AppointmentStatus, { label: string; tone: Tone }> = {
-  requested: { label: "Requested", tone: "blue" },
+  requested: { label: "Requested", tone: "amber" },
   scheduled: { label: "Scheduled", tone: "slate" },
-  confirmed: { label: "Confirmed", tone: "green" },
+  confirmed: { label: "Confirmed", tone: "blue" },
   checked_in: { label: "Checked in", tone: "amber" },
   in_consultation: { label: "In consultation", tone: "violet" },
-  completed: { label: "Completed", tone: "teal" },
+  completed: { label: "Completed", tone: "green" },
   cancelled: { label: "Cancelled", tone: "red" },
-  no_show: { label: "No-show", tone: "gray" },
+  no_show: { label: "No-show", tone: "red" },
 };
 
 export const DOCTOR_STATUS: Record<DoctorStatus, { label: string; tone: Tone }> = {
   available: { label: "Available", tone: "green" },
   in_session: { label: "In session", tone: "amber" },
-  off: { label: "Off", tone: "red" },
+  off: { label: "Off", tone: "slate" },
 };
 
 export type Tone = "green" | "teal" | "amber" | "red" | "violet" | "slate" | "gray" | "blue";

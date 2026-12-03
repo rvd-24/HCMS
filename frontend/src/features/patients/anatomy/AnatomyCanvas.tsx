@@ -56,7 +56,7 @@ const AnatomyCanvas = forwardRef<AnatomyCanvasHandle, Props>(function AnatomyCan
   if (failed)
     return (
       <div className="flex h-full items-center justify-center px-6 text-center text-sm text-ink-faint">
-        The 3D mouth model needs WebGL, which this browser has switched off. The teeth named in the notes are listed above.
+        The 3D mouth model needs WebGL, which this browser has switched off. The 2D chart tab shows the same teeth.
       </div>
     );
   return (

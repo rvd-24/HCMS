@@ -385,7 +385,8 @@ export class AnatomyScene {
       sheen: 0.3,
       sheenColor: new THREE.Color(0xfff6e8),
     });
-    // Charting colours, tinting the enamel (the vertex shading still shows through).
+    // Charting colours, tinting the enamel (the vertex shading still shows through). Same hues as
+    // the 2D chart and the chips: decay red, filled blue, root canal violet, crown gold, noted green.
     const tint = (color: number, emissive: number, intensity: number, extra: Partial<THREE.MeshPhysicalMaterial> = {}) => {
       const m = this.toothMaterial.clone();
       m.color.set(color);
@@ -394,8 +395,8 @@ export class AnatomyScene {
       return Object.assign(m, extra);
     };
     this.statusMaterials = {
-      noted: tint(0xffd9d2, 0xef5544, 0.18),
-      caries: tint(0xf3c08a, 0xd9480f, 0.3),
+      noted: tint(0xd3efe0, 0x148653, 0.16),
+      caries: tint(0xf2b9b2, 0xb42318, 0.3),
       filled: tint(0xbcdcf7, 0x1c7ed6, 0.25),
       rct: tint(0xd8c6f7, 0x7048e8, 0.3),
       crown: tint(0xf5d77a, 0xb08900, 0.2, { metalness: 0.55, roughness: 0.25 }),

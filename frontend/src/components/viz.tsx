@@ -3,8 +3,8 @@ import clsx from "clsx";
 import { useId, useState, type ReactNode } from "react";
 import { useInView } from "./ui/motion";
 
-/** Same three series as TrendChart (validated palette) — colour means the same thing everywhere. */
-export const SERIES_COLORS = { completed: "#4a6fd1", open: "#2e9e78", missed: "#c4702a" } as const;
+/** Same three series as TrendChart — colour means the same thing everywhere (tokens, so dark mode follows). */
+export const SERIES_COLORS = { completed: "rgb(var(--brand-600))", open: "rgb(var(--info))", missed: "rgb(var(--warn))" } as const;
 
 const BEAT = "h22 l6 -6 l6 6 h8 l4 6 l7 -40 l7 50 l5 -16 h10 q8 -12 16 0 h18";
 /** Decorative heartbeat line (illustration, not data). */
@@ -126,7 +126,7 @@ export function Sparkline({
             style={{ left: `${h[0]}%`, top: h[1], background: color }}
           />
           <span
-            className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] font-medium text-white shadow-pop"
+            className="pointer-events-none absolute -top-8 z-10 -translate-x-1/2 whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] font-medium text-surface shadow-pop"
             style={{ left: `${Math.min(88, Math.max(12, h[0]))}%` }}
           >
             {labels?.[hover] ? `${labels[hover]} · ` : ""}
@@ -175,7 +175,7 @@ export function BarSpark({
               }}
             />
             {hover === i && (
-              <span className="pointer-events-none absolute -top-7 z-10 whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] font-medium text-white shadow-pop">
+              <span className="pointer-events-none absolute -top-7 z-10 whitespace-nowrap rounded-lg bg-ink px-2 py-1 text-[11px] font-medium text-surface shadow-pop">
                 {labels?.[i] ? `${labels[i]} · ` : ""}
                 {v}
               </span>
@@ -212,20 +212,19 @@ export function QueueGauge({ segments, center }: { segments: GaugeSegment[]; cen
   return (
     <div ref={ref} className="relative mx-auto w-full max-w-[300px]">
       <svg viewBox="0 0 208 116" className="w-full overflow-visible">
-        <path d={path} fill="none" stroke="#eef1f5" strokeWidth={24} strokeLinecap="round" />
+        <path d={path} fill="none" style={{ stroke: "rgb(var(--sunk))" }} strokeWidth={24} strokeLinecap="round" />
         {arcs.map((a) =>
           a.len > 0 ? (
             <path
               key={a.key}
               d={path}
               fill="none"
-              stroke={a.color}
               strokeWidth={hover === a.key ? 28 : 24}
               pathLength={100}
               strokeDasharray={`${inView ? Math.max(0.01, a.len - GAP) : 0} 200`}
               strokeDashoffset={-a.start}
               className="cursor-pointer"
-              style={{ transition: "stroke-dasharray 1.2s cubic-bezier(.2,.7,.2,1), stroke-width .2s" }}
+              style={{ stroke: a.color, transition: "stroke-dasharray 1.2s cubic-bezier(.2,.7,.2,1), stroke-width .2s" }}
               onMouseEnter={() => setHover(a.key)}
               onMouseLeave={() => setHover(null)}
             />
@@ -235,7 +234,7 @@ export function QueueGauge({ segments, center }: { segments: GaugeSegment[]; cen
       <div className="pointer-events-none absolute inset-x-0 bottom-0 text-center">
         {active ? (
           <>
-            <p className="num text-4xl font-medium text-ink">{active.value}</p>
+            <p className="num text-[2.6rem] font-semibold leading-none text-ink">{active.value}</p>
             <p className="text-xs text-ink-soft">{active.label}</p>
           </>
         ) : (
@@ -287,12 +286,17 @@ export function Ring({
   );
 }
 
-/** Pulsing "live" dot. */
-export function LiveDot({ className, color = "bg-brand-400" }: { className?: string; color?: string }) {
+/** Static "live" dot. */
+export function LiveDot({ className, color = "bg-brand-600" }: { className?: string; color?: string }) {
+  return <span className={clsx("inline-flex h-[7px] w-[7px] shrink-0 rounded-full", color, className)} />;
+}
+
+/** "Live" pill used on cards that update on their own. */
+export function LivePill({ className }: { className?: string }) {
   return (
-    <span className={clsx("relative inline-flex h-2.5 w-2.5", className)}>
-      <span className={clsx("absolute inset-0 animate-pulse-ring rounded-full", color)} />
-      <span className={clsx("relative inline-flex h-2.5 w-2.5 rounded-full", color)} />
+    <span className={clsx("inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-[5px] text-xs font-semibold text-brand-700", className)}>
+      <LiveDot />
+      Live
     </span>
   );
 }

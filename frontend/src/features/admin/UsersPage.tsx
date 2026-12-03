@@ -1,10 +1,9 @@
-import { ShieldCheck, Stethoscope, UserPlus, UserX } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PersonCell } from "@/components/domain";
-import { CountUp } from "@/components/ui/motion";
 import { Modal } from "@/components/ui/overlays";
-import { Badge, Button, Card, Field, Input, Notice, PageHeader, PageLoader, Select } from "@/components/ui/primitives";
+import { Badge, Button, Card, Field, Input, Notice, PageHeader, PageLoader, Segmented, Select } from "@/components/ui/primitives";
 import { ROLE_LABEL } from "@/app/navigation";
 import { useAuth } from "@/lib/auth";
 import { doctorName, fmtDateTime } from "@/lib/format";
@@ -91,11 +90,12 @@ export function UsersPage() {
   const { data, isLoading } = useUsers();
   const save = useSaveUser();
   const [editing, setEditing] = useState<User | "new" | null>(null);
+  const [filter, setFilter] = useState<"all" | Role | "disabled">("all");
+  const rows = (data ?? []).filter((u) => (filter === "all" ? true : filter === "disabled" ? !u.is_active : u.role === filter));
 
   return (
     <>
       <PageHeader
-        eyebrow="Hospital"
         title="Users & access"
         subtitle="Who can sign in, and what they can see"
         actions={
@@ -105,32 +105,27 @@ export function UsersPage() {
         }
       />
       {data && (
-        <div className="stagger mb-5 grid gap-3 sm:grid-cols-3">
-          {[
-            { label: "Hospital admins", value: data.filter((u) => u.role === "admin").length, icon: ShieldCheck, tone: "bg-violet-50 text-violet-600" },
-            { label: "Doctor logins", value: data.filter((u) => u.role === "doctor").length, icon: Stethoscope, tone: "bg-brand-50 text-brand-600" },
-            { label: "Disabled", value: data.filter((u) => !u.is_active).length, icon: UserX, tone: "bg-coral-50 text-coral-500" },
-          ].map((t) => (
-            <Card key={t.label} className="flex items-center gap-4 p-5">
-              <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${t.tone}`}>
-                <t.icon className="h-5 w-5" />
-              </span>
-              <div>
-                <p className="num text-3xl leading-none text-ink">
-                  <CountUp value={t.value} />
-                </p>
-                <p className="mt-1 text-sm text-ink-soft">{t.label}</p>
-              </div>
-            </Card>
-          ))}
+        <div className="mb-4">
+          <Segmented
+            label="Filter logins"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "All", count: data.length },
+              { value: "admin", label: "Hospital admins", count: data.filter((u) => u.role === "admin").length },
+              { value: "doctor", label: "Doctor logins", count: data.filter((u) => u.role === "doctor").length },
+              { value: "disabled", label: "Disabled", count: data.filter((u) => !u.is_active).length },
+            ]}
+          />
         </div>
       )}
-      <Card className="overflow-hidden">
+      <Card>
         {isLoading ? (
           <PageLoader />
         ) : (
           <div className="overflow-x-auto">
-            <table className="table-base">
+            <table className="table-base min-w-[860px]">
+              <caption className="sr-only">Logins</caption>
               <thead>
                 <tr>
                   <th>User</th>
@@ -138,24 +133,21 @@ export function UsersPage() {
                   <th>Linked doctor</th>
                   <th>Last sign-in</th>
                   <th>Status</th>
-                  <th className="text-right">Actions</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {data?.map((u) => (
+                {rows.map((u) => (
                   <tr key={u.id}>
                     <td>
                       <PersonCell name={u.full_name} sub={u.email} />
                     </td>
-                    <td>
-                      <Badge tone={u.role === "admin" ? "violet" : "teal"}>
-                        {u.role === "admin" && <ShieldCheck className="h-3 w-3" />}
-                        {ROLE_LABEL[u.role]}
-                      </Badge>
-                    </td>
-                    <td className="text-ink-soft">{u.doctor ? doctorName(u.doctor.full_name) : "—"}</td>
-                    <td className="whitespace-nowrap text-ink-soft">{u.last_login_at ? fmtDateTime(u.last_login_at) : "Never"}</td>
-                    <td>{u.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="gray">Disabled</Badge>}</td>
+                    <td className="whitespace-nowrap">{ROLE_LABEL[u.role]}</td>
+                    <td className={u.doctor ? undefined : "text-ink-faint"}>{u.doctor ? doctorName(u.doctor.full_name) : "—"}</td>
+                    <td className="whitespace-nowrap">{u.last_login_at ? fmtDateTime(u.last_login_at) : <span className="text-ink-faint">Never signed in</span>}</td>
+                    <td>{u.is_active ? <Badge tone="green">Active</Badge> : <Badge tone="red">Disabled</Badge>}</td>
                     <td className="space-x-1 whitespace-nowrap text-right">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>
                         Edit
@@ -182,6 +174,7 @@ export function UsersPage() {
           </div>
         )}
       </Card>
+      <p className="mt-3 px-1 text-sm text-ink-faint">Doctors see only their own schedule and patients. Hospital admins see the whole clinic and can change settings.</p>
       {editing && <UserModal user={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
     </>
   );

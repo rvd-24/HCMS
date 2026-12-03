@@ -28,3 +28,6 @@ frontend/dist/
 *.log
 
 demo/
+
+prescript-figma-import.zip
+prescript-figma-import/

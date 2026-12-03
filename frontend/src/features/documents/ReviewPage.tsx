@@ -29,7 +29,7 @@ function Viewer({ doc }: { doc: DocumentRecord }) {
           <Button size="sm" variant="ghost" icon={Plus} aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(3, z + 0.25))} />
         </div>
       </div>
-      <div className="flex-1 overflow-auto bg-canvas p-3">
+      <div className="flex-1 overflow-auto bg-sunk p-3">
         <AuthImage
           src={`/documents/${page.id}/file`}
           alt={page.original_filename}
@@ -52,7 +52,7 @@ function Viewer({ doc }: { doc: DocumentRecord }) {
 
 function MatchedPatient({ id, onChange }: { id: string; onChange: () => void }) {
   const { data } = usePatient(id);
-  if (!data) return <div className="h-14 animate-pulse rounded-xl bg-canvas" />;
+  if (!data) return <div className="h-14 animate-pulse rounded-xl bg-sunk" />;
   return (
     <div className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/50 p-3">
       <Avatar name={data.full_name} />

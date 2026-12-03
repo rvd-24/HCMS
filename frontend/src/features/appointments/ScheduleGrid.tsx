@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { parseISO } from "date-fns";
 import { useState, type DragEvent, type ReactNode } from "react";
-import { fmtTime, isActive, OPD_SESSIONS } from "@/lib/format";
+import { APPOINTMENT_STATUS, fmtTime, isActive, OPD_SESSIONS } from "@/lib/format";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
 
 const START_HOUR = 8;
@@ -32,17 +32,22 @@ export function appointmentDragProps(a: Appointment) {
   };
 }
 
-// Pastel gradient blocks (DocTrack-style): colour = status, darker ink of the same hue for text.
+// Event blocks: tinted by status, same tones as the status pills; text stays ink.
 const BLOCK: Record<AppointmentStatus, string> = {
-  requested: "from-white to-sky-50 text-sky-900 ring-sky-300",
-  scheduled: "from-sky-100 to-indigo-50 text-sky-900 ring-sky-200/70",
-  confirmed: "from-emerald-100 to-lime-50 text-emerald-900 ring-emerald-200/70",
-  checked_in: "from-amber-100 to-yellow-50 text-amber-900 ring-amber-200/70",
-  in_consultation: "from-violet-200 to-fuchsia-50 text-violet-900 ring-violet-300/70",
-  completed: "from-brand-50 to-white text-brand-800 ring-brand-100",
-  cancelled: "from-rose-50 to-white text-rose-700 ring-rose-100 line-through decoration-rose-300",
-  no_show: "from-gray-100 to-white text-gray-500 ring-gray-200",
+  requested: "bg-transparent border-[1.5px] border-dashed border-warn-line",
+  scheduled: "bg-surface border border-dashed border-line-2",
+  confirmed: "bg-info-bg border border-info-line",
+  checked_in: "bg-warn-bg border border-warn-line",
+  in_consultation: "bg-vio-bg border border-vio-line",
+  completed: "bg-brand-50 border border-brand-200",
+  cancelled: "bg-surface border border-danger-line line-through",
+  no_show: "bg-danger-bg border border-danger-line",
 };
+
+const FIRST_OPD = Math.min(...OPD_SESSIONS.map((s) => s.start));
+const LAST_OPD = Math.max(...OPD_SESSIONS.map((s) => s.end));
+/** Start of each break between OPD sessions (where the "Closed" label goes). */
+const BREAKS = OPD_SESSIONS.map((s) => s.end).filter((end) => end < LAST_OPD && !OPD_SESSIONS.some((s) => s.start <= end && end < s.end));
 
 export interface GridColumn {
   key: string;
@@ -144,21 +149,21 @@ export function ScheduleGrid({
     };
 
   return (
-    <div className="overflow-x-auto">
-      {/* Fills the card; only scrolls sideways when the columns (120px each) genuinely don't fit, e.g. a week on a narrow screen. */}
-      <div style={{ display: "grid", gridTemplateColumns: `72px repeat(${columns.length}, minmax(120px, 1fr))` }}>
-        <div className="sticky left-0 z-10 border-b border-r border-line bg-white" />
+    <div className="overflow-x-auto rounded-[18px] ring-1 ring-inset ring-line">
+      {/* Fills the card; only scrolls sideways when the columns (124px each) genuinely don't fit, e.g. a week on a narrow screen. */}
+      <div style={{ display: "grid", gridTemplateColumns: `64px repeat(${columns.length}, minmax(124px, 1fr))` }}>
+        <div className="sticky left-0 z-10 border-b border-line bg-surface" />
         {columns.map((c) => (
-          <div key={c.key} className={clsx("border-b border-r border-line/70 px-2 py-3 text-center last:border-r-0", c.highlight && "bg-brand-50/70")}>
+          <div key={c.key} className="border-b border-l border-line bg-surface px-2 py-2.5 text-center text-[13px] font-semibold text-ink-faint">
             {c.header}
           </div>
         ))}
 
-        <div className="sticky left-0 z-10 border-r border-line bg-white" style={{ height }}>
+        <div className="sticky left-0 z-10 bg-surface" style={{ height }}>
           {slots.map((i) => (
-            <div key={i} className="relative border-b border-line/60 text-[11px] text-ink-faint" style={{ height: SLOT_PX }}>
+            <div key={i} className={clsx("relative text-xs tabular-nums text-ink-faint", i % 2 === 0 && "border-t border-line")} style={{ height: SLOT_PX }}>
               {i % 2 === 0 && (
-                <span className="absolute -top-2 right-2 bg-white px-0.5">{fmtTime(`2000-01-01T${String(START_HOUR + i / 2).padStart(2, "0")}:00:00`)}</span>
+                <span className="absolute right-2 top-1.5 whitespace-nowrap">{fmtTime(`2000-01-01T${String(START_HOUR + i / 2).padStart(2, "0")}:00:00`)}</span>
               )}
             </div>
           ))}
@@ -167,7 +172,7 @@ export function ScheduleGrid({
         {columns.map((c) => (
           <div
             key={c.key}
-            className={clsx("relative border-r border-line last:border-r-0", c.highlight && "bg-brand-50/30")}
+            className="relative border-l border-line"
             style={{ height }}
             onDragEnd={() => setPreview(null)}
             {...dropHandlers(c)}
@@ -176,20 +181,21 @@ export function ScheduleGrid({
               const minutes = START_HOUR * 60 + i * 30;
               const time = hhmm(minutes);
               const opd = OPD_SESSIONS.some((s) => minutes >= s.start && minutes < s.end);
+              const closed = !opd && minutes >= FIRST_OPD && minutes < LAST_OPD;
               return (
                 <button
                   key={i}
                   type="button"
-                  aria-label={`Book at ${time}`}
+                  aria-label={`Book at ${time}${closed ? " (clinic closed)" : ""}`}
                   onClick={() => onSlot({ ...c.slotContext, time })}
                   className={clsx(
-                    "group/slot relative block w-full border-b transition-colors hover:bg-brand-50",
-                    i % 2 ? "border-line/60" : "border-dashed border-line/40",
-                    !opd && "off-hours",
+                    "group/slot relative block w-full transition-colors hover:bg-brand-50",
+                    i % 2 === 0 && "border-t border-line",
+                    opd ? "bg-raise" : closed ? "off-hours" : "bg-surface",
                   )}
                   style={{ height: SLOT_PX }}
                 >
-                  <span className="absolute inset-1 hidden items-center justify-center rounded-lg border border-dashed border-brand-300 bg-white/70 text-[11px] font-semibold text-brand-600 group-hover/slot:flex">
+                  <span className="absolute inset-1 hidden items-center justify-center rounded-lg border border-dashed border-brand-600 bg-surface/80 text-[11px] font-semibold text-brand-700 group-hover/slot:flex">
                     + {fmtTime(`2000-01-01T${time}:00`)}
                   </span>
                 </button>
@@ -198,24 +204,32 @@ export function ScheduleGrid({
             {OPD_SESSIONS.map((s) => (
               <span
                 key={s.label}
-                className="pointer-events-none absolute right-1.5 z-[5] rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700 ring-1 ring-inset ring-brand-100"
+                className="pointer-events-none absolute right-1 z-[5] rounded-md bg-brand-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-brand-700"
                 style={{ top: ((s.start - START_HOUR * 60) / 30) * SLOT_PX + 4 }}
               >
                 {s.label}
               </span>
             ))}
+            {BREAKS.map((start) => (
+              <span
+                key={start}
+                className="pointer-events-none absolute left-1 z-[5] rounded-md bg-surface px-1.5 py-0.5 text-[11.5px] font-semibold text-ink-soft"
+                style={{ top: ((start - START_HOUR * 60) / 30) * SLOT_PX + 4 }}
+              >
+                Closed
+              </span>
+            ))}
             {preview?.col === c.key && (
               <div
-                className="pointer-events-none absolute inset-x-1 z-[8] rounded-xl border-2 border-dashed border-brand-400 bg-brand-50/85 px-2.5 py-1 text-[11px] font-bold text-brand-700"
+                className="pointer-events-none absolute inset-x-1 z-[8] rounded-[9px] border-2 border-dashed border-brand-600 bg-brand-50/90 px-2.5 py-1 text-[11px] font-bold text-brand-700"
                 style={{ top: ((preview.minutes - START_HOUR * 60) / 30) * SLOT_PX + 1, height: (preview.length / 30) * SLOT_PX - 3 }}
               >
                 {fmtTime(`2000-01-01T${hhmm(preview.minutes)}:00`)}
               </div>
             )}
             {c.highlight && nowOffset > 0 && nowOffset < height && (
-              <div className="pointer-events-none absolute inset-x-0 z-[7] border-t-2 border-coral-500" style={{ top: nowOffset }}>
-                <span className="absolute -left-1.5 -top-[7px] h-3 w-3 rounded-full bg-coral-500 ring-4 ring-coral-100" />
-                <span className="absolute -left-1.5 -top-[7px] h-3 w-3 animate-pulse-ring rounded-full bg-coral-500" />
+              <div className="pointer-events-none absolute inset-x-0 z-[7] border-t-2 border-danger" style={{ top: nowOffset }} aria-hidden>
+                <span className="absolute -left-1 -top-[5px] h-2 w-2 rounded-full bg-danger" />
               </div>
             )}
             {layout(c.items).map(({ a, lane, lanes }) => {
@@ -229,18 +243,18 @@ export function ScheduleGrid({
                   onClick={() => onSelect(a)}
                   {...(movable ? appointmentDragProps(a) : {})}
                   title={`${a.patient.full_name} · ${a.reason ?? ""}`}
+                  aria-label={`${a.patient.full_name}, ${fmtTime(a.start_at)}, ${APPOINTMENT_STATUS[a.status].label}`}
                   className={clsx(
-                    "absolute z-[6] overflow-hidden rounded-xl bg-gradient-to-br px-2.5 py-1.5 text-left ring-1 ring-inset transition-all duration-200 hover:z-10 hover:-translate-y-0.5 hover:shadow-pop",
+                    "absolute z-[6] overflow-hidden rounded-[9px] px-2 py-[5px] text-left text-ink transition-colors hover:z-10 hover:border-brand-600",
                     movable && "cursor-grab active:cursor-grabbing",
                     preview && "pointer-events-none",
                     BLOCK[a.status],
-                    a.status === "in_consultation" && "shadow-[0_8px_20px_-8px_rgba(139,92,246,0.6)]",
                   )}
                   style={{ top: top + 1, height: h, left: `calc(${(lane / lanes) * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}
                 >
-                  <p className="truncate text-xs font-bold leading-tight">{a.patient.full_name}</p>
+                  <p className="truncate text-xs font-semibold leading-tight">{a.patient.full_name}</p>
                   {h > 34 && (
-                    <p className="mt-0.5 truncate text-[10px] font-medium opacity-70">
+                    <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">
                       {fmtTime(a.start_at)}
                       {showDoctor && a.doctor ? ` · Dr. ${a.doctor.full_name.split(" ")[0]}` : a.reason ? ` · ${a.reason}` : ""}
                     </p>

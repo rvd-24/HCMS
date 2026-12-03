@@ -2,21 +2,137 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design tokens. Values are RGB channels so Tailwind can add opacity (bg-ink/5).
+   The app switches theme by setting data-theme on <html>; the landing and sign-in
+   pages always render light. */
+@layer base {
+  :root,
+    [data-theme="light"] {
+      --bg: 238 241 246;
+      --surface: 255 255 255;
+      --sunk: 245 247 250;
+      --raise: 251 252 253;
+      --ink: 18 26 38;
+      --ink-2: 86 96 114;
+      --ink-3: 92 101 119;
+      --line: 225 230 238;
+      --line-2: 211 218 229;
+      --field: 138 147 163;
+      --on-brand: 255 255 255;
+      --lime-soft: 244 251 211;
+      --deep-a: 11 74 48;
+      --deep-b: 15 107 67;
+      --warn: 147 70 10;
+      --warn-bg: 255 241 214;
+      --warn-line: 231 179 95;
+      --info: 29 95 176;
+      --info-bg: 230 238 251;
+      --info-line: 185 205 241;
+      --vio: 109 63 184;
+      --vio-bg: 239 232 251;
+      --vio-line: 211 195 241;
+      --danger: 180 35 24;
+      --danger-bg: 253 236 234;
+      --danger-line: 243 185 179;
+      --neutral: 236 239 244;
+      --st-decay: 180 35 24;
+      --st-fill: 29 95 176;
+      --st-rct: 109 63 184;
+      --st-crown: 122 85 0;
+      --st-missing: 92 101 119;
+      --av-1: 20 134 83;
+      --av-2: 29 95 176;
+      --av-3: 109 63 184;
+      --av-4: 154 77 11;
+      --av-5: 160 49 90;
+      --brand-50: 235 250 242;
+      --brand-100: 207 243 224;
+      --brand-200: 191 233 210;
+      --brand-300: 109 211 163;
+      --brand-400: 57 187 128;
+      --brand-500: 30 164 104;
+      --brand-600: 20 134 83;
+      --brand-700: 19 106 69;
+      --brand-800: 19 85 58;
+      --brand-900: 15 63 44;
+      --brand-950: 8 37 25;
+      --shadow-sm: 0 0 0 1px rgba(18, 26, 38, 0.05), 0 8px 20px -14px rgba(16, 24, 40, 0.22);
+      --shadow: 0 0 0 1px rgba(18, 26, 38, 0.04), 0 2px 6px rgba(16, 24, 40, 0.04), 0 24px 48px -28px rgba(16, 24, 40, 0.22);
+      --shadow-pop: 0 18px 48px -12px rgba(16, 24, 40, 0.28);
+      color-scheme: light;
+    }
+    [data-theme="dark"] {
+      --bg: 13 18 24;
+      --surface: 21 28 37;
+      --sunk: 17 24 32;
+      --raise: 26 34 45;
+      --ink: 231 236 242;
+      --ink-2: 176 185 198;
+      --ink-3: 152 163 178;
+      --line: 37 48 64;
+      --line-2: 47 59 77;
+      --field: 102 115 138;
+      --on-brand: 4 33 15;
+      --lime-soft: 29 37 16;
+      --deep-a: 11 58 38;
+      --deep-b: 14 86 55;
+      --warn: 244 184 96;
+      --warn-bg: 51 36 12;
+      --warn-line: 138 98 36;
+      --info: 141 182 255;
+      --info-bg: 20 33 58;
+      --info-line: 42 65 112;
+      --vio: 194 163 255;
+      --vio-bg: 34 26 56;
+      --vio-line: 70 52 112;
+      --danger: 255 138 122;
+      --danger-bg: 58 23 20;
+      --danger-line: 122 45 37;
+      --neutral: 30 38 49;
+      --st-decay: 255 138 122;
+      --st-fill: 127 178 255;
+      --st-rct: 194 163 255;
+      --st-crown: 233 196 106;
+      --st-missing: 139 150 166;
+      --av-1: 26 122 80;
+      --av-2: 40 88 168;
+      --av-3: 107 68 181;
+      --av-4: 145 80 15;
+      --av-5: 154 53 91;
+      --brand-50: 18 48 31;
+      --brand-100: 24 61 41;
+      --brand-200: 31 77 53;
+      --brand-300: 45 122 84;
+      --brand-400: 56 167 116;
+      --brand-500: 63 191 134;
+      --brand-600: 63 191 134;
+      --brand-700: 106 214 163;
+      --brand-800: 142 224 186;
+      --brand-900: 184 237 211;
+      --brand-950: 223 248 236;
+      --shadow-sm: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 8px 20px -14px rgba(0, 0, 0, 0.6);
+      --shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 24px 48px -28px rgba(0, 0, 0, 0.7);
+      --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 18px 48px -12px rgba(0, 0, 0, 0.7);
+      color-scheme: dark;
+    }
+}
+
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
     scroll-behavior: smooth;
   }
   body {
-    @apply bg-canvas font-sans text-ink;
+    @apply bg-canvas font-sans text-[15px] text-ink;
   }
   h1,
   h2,
-  h3 {
+  h3,
+  h4 {
     @apply font-display;
   }
   ::selection {
-    @apply bg-brand-200 text-brand-900;
+    @apply bg-brand-600 text-on-brand;
   }
   select {
     appearance: none;
@@ -25,14 +141,18 @@
     background-repeat: no-repeat;
     background-size: 1.15em 1.15em;
   }
+  :focus-visible {
+    outline: 2.5px solid rgb(var(--brand-600));
+    outline-offset: 2px;
+  }
   * {
     scrollbar-width: thin;
-    scrollbar-color: #cfd6df transparent;
+    scrollbar-color: rgb(var(--line-2)) transparent;
   }
 }
 
 @layer components {
-  /* Soft mesh gradient behind the whole app (fixed, so cards float over it). */
+  /* Landing and sign-in only: soft mesh gradient behind the page. */
   .app-backdrop {
     background:
       radial-gradient(40rem 30rem at 0% 0%, rgba(162, 230, 196, 0.45), transparent 60%),
@@ -63,20 +183,21 @@
     background-size: 18px 18px;
   }
 
+  /* Tables: uppercase faint headers, hairline rows, a light hover. */
   .table-base {
-    @apply w-full text-left text-sm;
+    @apply w-full border-collapse text-left text-sm;
   }
   .table-base th {
-    @apply whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-ink-faint first:pl-6 last:pr-6;
-  }
-  .table-base thead tr {
-    @apply bg-canvas/60;
+    @apply whitespace-nowrap border-b border-line px-3 py-2.5 text-xs font-semibold uppercase tracking-[0.05em] text-ink-faint first:pl-6 last:pr-6;
   }
   .table-base td {
-    @apply border-t border-line/70 px-4 py-3.5 align-middle first:pl-6 last:pr-6;
+    @apply border-b border-line px-3 py-3 align-middle first:pl-6 last:pr-6;
+  }
+  .table-base tbody tr:last-child td {
+    @apply border-b-0;
   }
   .table-base tbody tr {
-    @apply transition-colors hover:bg-brand-50/50;
+    @apply transition-colors hover:bg-raise;
   }
 
   /* Scroll reveal: <Reveal> toggles .is-visible. */
@@ -145,54 +266,43 @@
   }
 }
 
-/* Schedule slots outside OPD hours: still bookable, but hatched so the sessions stand out */
+/* Calendar hours outside OPD sessions: hatched, still bookable. */
 .off-hours {
-  background-image: repeating-linear-gradient(135deg, rgba(18, 26, 38, 0.035) 0 6px, transparent 6px 12px);
+  background-image: repeating-linear-gradient(135deg, rgb(var(--sunk)) 0 8px, rgb(var(--surface)) 8px 16px);
 }
 
 /* 3D anatomy overlay labels (positioned by the scene each frame) */
 .tooth-label {
-  @apply absolute left-0 top-0 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/85 px-1.5 text-[10px] font-bold text-ink-soft shadow-card ring-1 ring-ink/5 backdrop-blur transition-opacity duration-300;
+  @apply absolute left-0 top-0 flex h-6 min-w-6 items-center justify-center rounded-full bg-surface/90 px-1.5 text-[10px] font-bold text-ink-soft shadow-card backdrop-blur transition-opacity duration-300;
   will-change: transform;
 }
 .tooth-label[data-size="sm"] {
   @apply h-5 min-w-5 px-1 text-[9px];
 }
-/* Charting colours, matching TOOTH_STATUS_STYLE in AnatomyStage */
+/* Charting colours: same tokens as the chips and the 2D chart (lib/toothStyle). */
 .tooth-label[data-state="noted"] {
-  @apply bg-coral-50 text-coral-600 ring-coral-100;
+  @apply bg-brand-50 text-brand-700 ring-1 ring-brand-600;
 }
 .tooth-label[data-state="caries"] {
-  @apply bg-orange-500 text-white ring-0;
+  @apply bg-st-decay text-surface;
 }
 .tooth-label[data-state="filled"] {
-  @apply bg-sky-500 text-white ring-0;
+  @apply bg-st-fill text-surface;
 }
 .tooth-label[data-state="rct"] {
-  @apply bg-violet-500 text-white ring-0;
+  @apply bg-st-rct text-surface;
 }
 .tooth-label[data-state="crown"] {
-  @apply bg-amber-400 text-ink ring-0;
+  @apply bg-st-crown text-surface;
 }
 .tooth-label[data-state="implant"] {
-  @apply bg-slate-600 text-white ring-0;
+  @apply bg-ink-soft text-surface;
 }
 .tooth-label[data-state="missing"] {
-  @apply border border-dashed border-ink/30 bg-white/70 text-ink-faint line-through ring-0;
+  @apply border border-dashed border-st-missing bg-surface/70 text-ink-faint line-through;
 }
 .tooth-label[data-state="selected"] {
-  @apply bg-brand-500 text-white ring-4 ring-brand-100;
-}
-/* Patient stage callout laid out as one row under the model on narrower stages */
-.callout-bar,
-.callout-bar > .animate-fade-in {
-  @apply flex flex-wrap items-center gap-x-5 gap-y-1;
-}
-.callout-bar p {
-  @apply mt-0;
-}
-.callout-bar .font-display {
-  @apply text-4xl;
+  @apply bg-ink text-surface ring-4 ring-ink/15;
 }
 .no-scrollbar {
   scrollbar-width: none;

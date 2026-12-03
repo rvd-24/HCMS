@@ -30,10 +30,10 @@ function NotificationSummary({ results }: { results: Record<string, unknown> }) 
                 title={st}
                 className={
                   st === "sent"
-                    ? "rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700"
+                    ? "rounded-md bg-brand-50 px-2 py-0.5 text-[11px] text-brand-700"
                     : st.startsWith("error")
-                      ? "rounded-md bg-red-50 px-2 py-0.5 text-[11px] text-red-600"
-                      : "rounded-md bg-canvas px-2 py-0.5 text-[11px] text-ink-faint"
+                      ? "rounded-md bg-danger-bg px-2 py-0.5 text-[11px] text-danger"
+                      : "rounded-md bg-sunk px-2 py-0.5 text-[11px] text-ink-faint"
                 }
               >
                 {ch}: {st.startsWith("error") ? "error" : st}
@@ -131,7 +131,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
           <AppointmentBadge status={a.status} />
         </div>
 
-        <dl className="grid grid-cols-2 gap-4 rounded-xl bg-canvas p-4">
+        <dl className="grid grid-cols-2 gap-4 rounded-[14px] bg-sunk p-4">
           <KeyValue label="When">{fmtDateTime(a.start_at)}</KeyValue>
           <KeyValue label="Duration">{Math.round((parseISO(a.end_at).getTime() - parseISO(a.start_at).getTime()) / 60000)} min</KeyValue>
           <KeyValue label="Doctor">
@@ -199,7 +199,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
         )}
 
         {mode === "cancel" && requested && (
-          <div className="space-y-3 rounded-xl border border-red-200 bg-red-50/40 p-4">
+          <div className="space-y-3 rounded-[18px] bg-danger-bg p-4 ring-1 ring-inset ring-danger-line">
             <p className="font-medium text-ink">Decline request</p>
             <Field label="Reason (shared with the patient)">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Fully booked that day" />
@@ -220,7 +220,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
         )}
 
         {mode === "cancel" && !requested && (
-          <div className="space-y-3 rounded-xl border border-red-200 bg-red-50/40 p-4">
+          <div className="space-y-3 rounded-[18px] bg-danger-bg p-4 ring-1 ring-inset ring-danger-line">
             <p className="font-medium text-ink">Cancel appointment</p>
             <Field label="Reason (shared with the patient)">
               <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Doctor unavailable" />

@@ -169,7 +169,7 @@ export function BookAppointmentModal({ prefill, onClose }: { prefill: BookingPre
             description="Calendar invite plus email/WhatsApp/Slack to the patient and doctor, with the full treatment history PDF attached."
           />
           {notify && system && !system.email_enabled && (
-            <p className="mt-2 flex items-center gap-1.5 pl-12 text-xs text-amber-700">
+            <p className="mt-2 flex items-center gap-1.5 pl-12 text-xs font-medium text-warn">
               <BellRing className="h-3.5 w-3.5" /> Email is switched off — no emails or calendar invites will be sent.
             </p>
           )}
@@ -179,7 +179,7 @@ export function BookAppointmentModal({ prefill, onClose }: { prefill: BookingPre
             </p>
           )}
           {notify && system?.email_enabled && !system.google_calendar_configured && (
-            <p className="mt-2 flex items-center gap-1.5 pl-12 text-xs text-amber-700">
+            <p className="mt-2 flex items-center gap-1.5 pl-12 text-xs font-medium text-warn">
               <BellRing className="h-3.5 w-3.5" /> Google isn't connected — notifications go out, but no calendar event is created.
             </p>
           )}

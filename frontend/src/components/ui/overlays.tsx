@@ -21,7 +21,7 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   return (
     <button
       onClick={onClose}
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-soft transition-all hover:rotate-90 hover:bg-ink hover:text-white"
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-sunk hover:text-ink"
       aria-label="Close"
     >
       <X className="h-4 w-4" />
@@ -51,20 +51,19 @@ export function Modal({
   const width = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl" }[size];
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <div className="absolute inset-0 animate-fade-in bg-ink/30 backdrop-blur-sm" onClick={onClose} />
+      <div className="absolute inset-0 animate-fade-in bg-[rgba(9,14,20,0.45)]" onClick={onClose} />
       <div
-        className={clsx("relative flex max-h-[92vh] w-full animate-scale-in flex-col overflow-hidden rounded-t-4xl bg-white shadow-pop sm:rounded-4xl", width)}
+        className={clsx("relative flex max-h-[92vh] w-full animate-scale-in flex-col overflow-hidden rounded-t-3xl bg-surface shadow-pop sm:rounded-3xl", width)}
       >
-        <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-brand-100/60 blur-3xl" />
         <div className="relative flex items-start justify-between gap-4 px-6 pb-3 pt-6">
           <div>
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-ink">{title}</h2>
+            <h2 className="font-display text-2xl font-semibold leading-tight tracking-[-0.01em] text-ink">{title}</h2>
             {description && <p className="mt-1 text-sm text-ink-soft">{description}</p>}
           </div>
           <CloseButton onClose={onClose} />
         </div>
         <div className="relative overflow-y-auto px-6 py-4">{children}</div>
-        {footer && <div className="relative flex justify-end gap-2 border-t border-line/70 bg-canvas/40 px-6 py-4">{footer}</div>}
+        {footer && <div className="relative flex flex-wrap justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -88,15 +87,14 @@ export function Drawer({
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50">
-      <div className="absolute inset-0 animate-fade-in bg-ink/25 backdrop-blur-sm" onClick={onClose} />
-      <aside className="absolute inset-y-0 right-0 flex w-full max-w-md animate-slide-in-right flex-col overflow-hidden bg-white shadow-pop sm:inset-y-3 sm:right-3 sm:rounded-4xl">
-        <div className="pointer-events-none absolute -left-10 -top-16 h-44 w-44 rounded-full bg-brand-100/70 blur-3xl" />
+      <div className="absolute inset-0 animate-fade-in bg-[rgba(9,14,20,0.45)]" onClick={onClose} />
+      <aside className="absolute inset-y-0 right-0 flex w-full max-w-md animate-slide-in-right flex-col overflow-hidden bg-surface shadow-pop sm:inset-y-3 sm:right-3 sm:rounded-3xl">
         <div className="relative flex items-center justify-between gap-3 px-6 pb-4 pt-6">
           <div className="min-w-0 font-display text-xl font-semibold text-ink">{title}</div>
           <CloseButton onClose={onClose} />
         </div>
         <div className="relative flex-1 overflow-y-auto px-6 py-2">{children}</div>
-        {footer && <div className="relative border-t border-line/70 bg-canvas/40 px-6 py-4">{footer}</div>}
+        {footer && <div className="relative border-t border-line px-6 py-4">{footer}</div>}
       </aside>
     </div>,
     document.body,
