@@ -1,0 +1,13 @@
+# Allow-list: only what the image needs. Keeps .env, secrets/, data/,
+# prescriptions and other patient data out of the image.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!README.md
+!backend/
+!frontend/
+backend/**/__pycache__
+frontend/node_modules
+frontend/dist
+frontend/tsconfig.tsbuildinfo

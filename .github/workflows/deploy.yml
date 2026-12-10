@@ -1,0 +1,102 @@
+# Build the app image (frontend + backend) and deploy it to Cloud Run on every
+# push to main that touches the app. Authenticates with Workload Identity
+# Federation: GitHub's OIDC token is exchanged for short-lived credentials of the
+# hcms-deployer service account, so no key is stored anywhere.
+#
+# Repository variables (Settings → Secrets and variables → Actions → Variables):
+#   GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER, GCP_DEPLOYER_SA
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".python-version"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch: # "Run workflow" button, e.g. to pick up changed secrets
+
+# Never run two deploys at once; a newer push waits for the running one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # lets the job request GitHub's OIDC token for GCP
+
+env:
+  SERVICE: hcms
+  REPOSITORY: hcms
+  RUNTIME_SA: hcms-run@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/hcms/hcms:${{ github.sha }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Let Docker push to Artifact Registry
+        run: gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}
+          # Reuse layers (npm/uv installs) from earlier runs when the lock files are unchanged.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy to Cloud Run
+        run: |
+          # Every secret labelled app=hcms becomes an env var of the same name.
+          SECRETS=$(gcloud secrets list --filter="labels.app=hcms" --format="value(name)" | awk '{printf "%s%s=%s:latest", (NR>1?",":""), $1, $1}')
+          if [ -z "$SECRETS" ]; then echo "No secrets labelled app=hcms found" >&2; exit 1; fi
+
+          # Instance-based billing (CPU always on) so BackgroundTasks keep running
+          # after the response; one warm instance; max 3 to stay inside the
+          # Supabase pooler's connection limit. --no-invoker-iam-check makes the
+          # site public without an allUsers grant, which the org policy forbids.
+          gcloud run deploy "$SERVICE" \
+            --image "$IMAGE" \
+            --region "${{ vars.GCP_REGION }}" \
+            --service-account "$RUNTIME_SA" \
+            --cpu 1 --memory 1Gi \
+            --no-cpu-throttling --cpu-boost \
+            --min-instances 1 --max-instances 3 \
+            --timeout 300 \
+            --set-secrets "$SECRETS" \
+            --no-invoker-iam-check \
+            --labels "commit-sha=${GITHUB_SHA::12}" \
+            --quiet
+
+      - name: Smoke test
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "${{ vars.GCP_REGION }}" --format="value(status.url)")
+          echo "Service URL: $URL"
+          for i in 1 2 3 4 5; do
+            curl -fsS "$URL/api/health" && exit 0
+            sleep 5
+          done
+          echo "Health check failed" >&2
+          exit 1
