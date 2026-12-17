@@ -2,11 +2,11 @@ import datetime
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, exists, func, select
+from sqlalchemy.orm import Session, aliased
 
 from ...db import get_db
-from ...db.models import Appointment, Doctor, User
+from ...db.models import Appointment, Doctor, User, Visit
 from ...services import appointments as svc
 from ..deps import current_user, doctor_scope, get_accessible_patient
 from ..schemas import AppointmentApproveIn, AppointmentDeclineIn, AppointmentIn, AppointmentPatch, AppointmentStatusIn
@@ -38,6 +38,23 @@ def _doctor_for_booking(db: Session, user: User, doctor_id: Optional[str]) -> Op
     return doctor
 
 
+def _is_first_consultation():
+    """True for a consultation with no earlier one on the patient's record. A column in the
+    list query rather than a second query: the database can be far away."""
+    earlier = aliased(Appointment)
+    return and_(
+        func.lower(Appointment.reason).like("%consult%"),
+        ~exists(
+            select(earlier.id).where(
+                earlier.patient_id == Appointment.patient_id,
+                earlier.start_at < Appointment.start_at,
+                earlier.status.not_in(("requested", "cancelled")),
+                func.lower(earlier.reason).like("%consult%"),
+            )
+        ),
+    )
+
+
 @router.get("")
 def list_appointments(
     start: Optional[datetime.date] = None,
@@ -50,7 +67,7 @@ def list_appointments(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    stmt = select(Appointment)
+    stmt = select(Appointment, _is_first_consultation())
     scope = doctor_scope(user)
     if scope:
         stmt = stmt.where(Appointment.doctor_id == scope)
@@ -64,11 +81,11 @@ def list_appointments(
         stmt = stmt.where(Appointment.start_at < datetime.datetime.combine(end + datetime.timedelta(days=1), datetime.time.min))
     if status_filter:
         stmt = stmt.where(Appointment.status.in_(status_filter.split(",")))
-    rows = list(db.scalars(stmt.order_by(Appointment.start_at).limit(limit)).unique())
+    rows = db.execute(stmt.order_by(Appointment.start_at).limit(limit)).unique().all()
     if q:
         needle = q.lower()
-        rows = [a for a in rows if needle in a.patient.full_name.lower() or needle in (a.patient.mrn or "").lower()]
-    return [appointment_out(a) for a in rows]
+        rows = [(a, first) for a, first in rows if needle in a.patient.full_name.lower() or needle in (a.patient.mrn or "").lower()]
+    return [{**appointment_out(a), "first_consultation": bool(first)} for a, first in rows]
 
 
 @router.post("", status_code=201)
@@ -79,14 +96,11 @@ def create_appointment(
     db: Session = Depends(get_db),
 ):
     doctor = _doctor_for_booking(db, user, body.doctor_id)
-    if user.role == "doctor":
-        patient = get_accessible_patient(body.patient_id, user, db)
-    else:
-        from ...db.models import Patient
-
-        patient = db.get(Patient, body.patient_id)
-        if not patient:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
+    patient = get_accessible_patient(body.patient_id, user, db)
+    if body.origin_visit_id:
+        visit = db.get(Visit, body.origin_visit_id)
+        if not visit or visit.patient_id != patient.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Visit not found")
     try:
         appointment = svc.book(
             db, patient, doctor, body.start_at.replace(tzinfo=None), user,

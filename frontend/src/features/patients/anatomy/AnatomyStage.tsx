@@ -47,7 +47,7 @@ export function AnatomyStage({ data, selected, onSelect }: { data: ToothData; se
             key={b.label}
             type="button"
             onClick={b.on}
-            title={b.label}
+            data-tip={b.label}
             aria-label={b.label}
             className="grid h-11 w-11 place-items-center rounded-full bg-surface text-ink-soft shadow-card transition-colors hover:text-ink"
           >

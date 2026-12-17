@@ -3,12 +3,18 @@ import datetime
 import hashlib
 import hmac
 import secrets
+from typing import Optional
 
 import jwt
+from cryptography.fernet import Fernet, InvalidToken
 
 from .config import get_settings
 
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 64}
+
+
+# password_hash of a login that only signs in with Google. No password matches it.
+NO_PASSWORD = "!"
 
 
 def hash_password(password: str) -> str:
@@ -42,3 +48,21 @@ def create_access_token(user_id: str, role: str) -> str:
 
 def decode_access_token(token: str) -> dict:
     return jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+
+
+def _sealer() -> Fernet:
+    key = hashlib.sha256(b"prescript clinic connections:" + get_settings().jwt_secret.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def seal(text: str) -> str:
+    """Encrypts a clinic's token for the database. The key comes from PRESCRIPT_JWT_SECRET, so
+    changing that setting means clinics have to connect their accounts again."""
+    return _sealer().encrypt(text.encode()).decode()
+
+
+def unseal(sealed: str) -> Optional[str]:
+    try:
+        return _sealer().decrypt(sealed.encode()).decode()
+    except InvalidToken:
+        return None

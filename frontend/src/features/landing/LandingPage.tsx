@@ -8,7 +8,6 @@ import {
   FileDown,
   FileScan,
   FolderLock,
-  Hash,
   History,
   Inbox,
   Lock,
@@ -19,11 +18,9 @@ import {
   Play,
   ScanLine,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Stethoscope,
   UploadCloud,
-  Users,
   Wand2,
   type LucideIcon,
 } from "lucide-react";
@@ -33,7 +30,7 @@ import { Logo, LogoMark } from "@/components/brand";
 import { CountUp, Reveal, useInView } from "@/components/ui/motion";
 import { Avatar, Button, Segmented } from "@/components/ui/primitives";
 import { EcgLine, LiveDot, QueueGauge, SERIES_COLORS } from "@/components/viz";
-import { useAuth } from "@/lib/auth";
+import { useAuth, useAuthConfig } from "@/lib/auth";
 import { HeroDemo } from "./HeroDemo";
 
 /* ------------------------------------------------------------------ */
@@ -81,8 +78,15 @@ function AnimatedHeadline() {
   );
 }
 
-function Nav() {
+/** Where "get started" leads: registering a clinic while that is open, otherwise logging in. */
+function useStart() {
   const { user } = useAuth();
+  const open = Boolean(useAuthConfig().data?.registration);
+  return { user, open, to: user ? "/" : open ? "/signup" : "/login" };
+}
+
+function Nav() {
+  const { user, open, to } = useStart();
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 24);
@@ -116,15 +120,15 @@ function Nav() {
         <div className="ml-auto flex items-center gap-2">
           {user ? (
             <Link to="/">
-              <Button icon={ArrowRight}>Go to dashboard</Button>
+              <Button icon={ArrowRight}>Go to schedule</Button>
             </Link>
           ) : (
             <>
               <Link to="/login" className="hidden sm:block">
-                <Button variant="ghost">Sign in</Button>
+                <Button variant="ghost">Log in</Button>
               </Link>
-              <Link to="/login">
-                <Button>Open workspace</Button>
+              <Link to={to}>
+                <Button>{open ? "Sign up" : "Open workspace"}</Button>
               </Link>
             </>
           )}
@@ -139,7 +143,7 @@ function Nav() {
 /* ------------------------------------------------------------------ */
 
 function Hero() {
-  const { user } = useAuth();
+  const { user, to } = useStart();
   return (
     <section className="relative overflow-hidden pb-16 pt-32 sm:pt-36">
       {/* living background */}
@@ -154,7 +158,7 @@ function Hero() {
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 lg:grid-cols-[1.12fr_1fr]">
         <div>
           <Link
-            to="/login"
+            to={to}
             className="group relative mb-7 inline-flex animate-fade-up items-center gap-2 overflow-hidden rounded-full bg-white/90 py-1.5 pl-1.5 pr-4 text-sm font-medium text-ink shadow-card ring-1 ring-white"
           >
             <span className="rounded-full bg-gradient-to-r from-brand-500 to-brand-400 px-2.5 py-0.5 text-xs font-bold text-white">NEW</span>
@@ -168,9 +172,9 @@ function Hero() {
             doctor, patient and pharmacy.
           </p>
           <div className="mt-9 flex animate-fade-up flex-wrap items-center gap-3 [animation-delay:.75s]">
-            <Link to={user ? "/" : "/login"}>
+            <Link to={to}>
               <Button size="lg" className="group">
-                {user ? "Go to dashboard" : "Open your workspace"}
+                {user ? "Go to schedule" : "Open your workspace"}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Button>
             </Link>
@@ -192,7 +196,7 @@ function Hero() {
             <p className="text-sm text-ink-soft">
               <span className="font-semibold text-ink">Two workspaces, one record.</span>
               <br />
-              Hospital admins and doctors, side by side.
+              The front desk and the doctor, side by side.
             </p>
           </div>
         </div>
@@ -210,13 +214,12 @@ const MARQUEE: [LucideIcon, string][] = [
   [FileScan, "X-rays & OPGs by tooth"],
   [Inbox, "Appointment requests"],
   [CalendarCheck2, "Google Calendar invites"],
-  [MessageCircle, "WhatsApp & SMS reminders"],
+  [MessageCircle, "WhatsApp updates"],
   [FileDown, "Treatment-history PDF"],
   [Pill, "Pharmacy requests"],
-  [ShieldCheck, "Role-based access"],
+  [ShieldCheck, "Each clinic kept separate"],
   [History, "Full audit log"],
-  [Hash, "Slack & Teams pings"],
-  [Mail, "Gmail & Outlook"],
+  [Mail, "Emails from your own Gmail"],
 ];
 
 function Marquee() {
@@ -240,7 +243,7 @@ function Marquee() {
 
 const STATS: [number, string, string][] = [
   [3, "steps", "from photo to a booked follow-up"],
-  [6, "channels", "Gmail, Outlook, WhatsApp, SMS, Slack, Teams"],
+  [2, "channels", "Gmail and WhatsApp, from your clinic’s own accounts"],
   [32, "teeth", "charted with their own X-rays and treatment"],
   [1, "history", "per patient, across every doctor"],
 ];
@@ -429,7 +432,7 @@ function TimelineCard() {
 }
 
 function ChannelsOrbit() {
-  const icons = [MessageCircle, Mail, Smartphone, Hash, Users, CalendarCheck2];
+  const icons = [MessageCircle, Mail, CalendarCheck2, MessageCircle, Mail, CalendarCheck2];
   return (
     <div className="relative mx-auto h-48 w-48">
       <div className="absolute inset-0 rounded-full border border-dashed border-white/30" />
@@ -571,6 +574,7 @@ function MiniSchedule() {
 }
 
 function Bento() {
+  const { to } = useStart();
   return (
     <section id="features" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-20">
       <SectionTitle
@@ -596,7 +600,7 @@ function Bento() {
               <p className="mt-1 text-xs text-ink-soft">Fields the model is unsure about are flagged. Nothing is filed until someone confirms it.</p>
               <EcgLine className="mt-3 h-10 w-full text-brand-500" beats={4} />
             </div>
-            <Link to="/login" className="relative mt-4 inline-block">
+            <Link to={to} className="relative mt-4 inline-block">
               <Button variant="dark">Try the review screen</Button>
             </Link>
           </div>
@@ -739,7 +743,7 @@ function Workspaces() {
   const content = {
     admin: {
       icon: Building2,
-      title: "For the hospital admin",
+      title: "For the front desk",
       points: [
         "Live dashboard of every doctor, their availability and every booking",
         "AI prescription inbox with one-click review",
@@ -763,14 +767,14 @@ function Workspaces() {
       <div className="grid items-center gap-12 lg:grid-cols-2">
         <div>
           <SectionTitle eyebrow="Two workspaces" title="Built for the desk and the doctor">
-            Same records, different days. Each login sees exactly what it needs.
+            Same records, different days. Every login sees the whole clinic.
           </SectionTitle>
           <Reveal delay={150} className="mt-8">
             <Segmented
               value={role}
               onChange={setRole}
               options={[
-                { value: "admin", label: "Hospital admin" },
+                { value: "admin", label: "Front desk" },
                 { value: "doctor", label: "Doctor" },
               ]}
             />
@@ -815,7 +819,7 @@ function Workspaces() {
 function Safety() {
   const items: [LucideIcon, string, string][] = [
     [Lock, "Safe by default", "Email and calendar invites stay off until you switch them on — and can be redirected to one test inbox."],
-    [ShieldCheck, "Role-based access", "Doctors see their own schedule and patients. Admins see the whole clinic."],
+    [ShieldCheck, "Each clinic kept separate", "Only your clinic’s logins can see its patients, schedule and files."],
     [History, "Every action logged", "Bookings, status changes, uploads and edits — who did it and when."],
     [FolderLock, "Files stay private", "Case sheets and X-rays sit in a private storage bucket, served only after an access check — each attached to the visit it belongs to."],
   ];
@@ -838,7 +842,7 @@ function Safety() {
 }
 
 function FinalCta() {
-  const { user } = useAuth();
+  const { user, open, to } = useStart();
   return (
     <section className="mx-auto max-w-6xl px-5 pb-16 pt-10">
       <Reveal>
@@ -856,10 +860,10 @@ function FinalCta() {
             <h2 className="mx-auto mt-6 max-w-3xl font-display text-4xl font-medium leading-tight tracking-tight sm:text-6xl">
               Your next follow-up is one photo away.
             </h2>
-            <p className="mx-auto mt-4 max-w-xl text-white/80">Sign in with the account your hospital admin created for you.</p>
-            <Link to={user ? "/" : "/login"} className="mt-8 inline-block">
+            <p className="mx-auto mt-4 max-w-xl text-white/80">{open ? "Sign up with your clinic’s Google account." : "Log in with the account your clinic set up for you."}</p>
+            <Link to={to} className="mt-8 inline-block">
               <Button size="lg" className="!bg-none !bg-white !text-brand-800 !shadow-none hover:!bg-lime-200">
-                {user ? "Go to dashboard" : "Open your workspace"} <ArrowRight className="h-4 w-4" />
+                {user ? "Go to schedule" : "Open your workspace"} <ArrowRight className="h-4 w-4" />
               </Button>
             </Link>
           </div>

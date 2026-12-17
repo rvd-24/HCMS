@@ -1,7 +1,6 @@
 """Bridges between DB rows and the storage-agnostic pipeline: file paths,
 treatment history as visit dicts, recipients, audit trail."""
 import datetime
-import os
 from pathlib import Path
 from typing import List, Optional
 
@@ -9,7 +8,7 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..config import PROJECT_ROOT
-from ..db.models import Appointment, AuditEvent, Doctor, Document, Patient, User, Visit
+from ..db.models import Appointment, AuditEvent, Clinic, Doctor, Document, Patient, User, Visit
 from ..integrations.base import Recipient
 from ..pipeline.extraction import NextVisit, PrescriptionSummary
 from . import storage
@@ -124,15 +123,12 @@ def doctor_recipient(doctor: Doctor) -> Recipient:
     )
 
 
-def pharmacy_recipient() -> Recipient:
-    return Recipient(
-        name="Pharmacy",
-        email=os.environ.get("PHARMACY_EMAIL") or None,
-        slack_user_id=os.environ.get("PHARMACY_SLACK_ID"),
-        teams_upn=os.environ.get("PHARMACY_TEAMS_UPN"),
-        whatsapp_number=os.environ.get("PHARMACY_WHATSAPP_NUMBER"),
-        phone_number=os.environ.get("PHARMACY_PHONE_NUMBER"),
-    )
+PHARMACY_FIELDS = ("email", "slack_user_id", "teams_upn", "whatsapp_number", "phone_number")
+
+
+def pharmacy_recipient(clinic: Clinic) -> Recipient:
+    contact = clinic.pharmacy or {}
+    return Recipient(name="Pharmacy", **{field: contact.get(field) or None for field in PHARMACY_FIELDS})
 
 
 def doctor_can_access_patient(db: Session, doctor_id: Optional[str], patient_id: str) -> bool:

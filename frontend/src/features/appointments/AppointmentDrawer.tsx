@@ -4,8 +4,10 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { AppointmentBadge } from "@/components/domain";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { DropDown } from "@/components/ui/DropDown";
 import { Drawer } from "@/components/ui/overlays";
-import { Avatar, Button, Field, Input, KeyValue, Notice, Select, Textarea } from "@/components/ui/primitives";
+import { Avatar, Button, Field, Input, KeyValue, Notice, Textarea } from "@/components/ui/primitives";
 import { useAuth } from "@/lib/auth";
 import { doctorName, fmtDateTime, isActive, nextActions, toLocalIso } from "@/lib/format";
 import { useAppointments, useAppointmentStatus, useDeclineRequest, useDoctors, useResendNotification, useUpdateAppointment } from "@/lib/queries";
@@ -27,7 +29,7 @@ function NotificationSummary({ results }: { results: Record<string, unknown> }) 
             {Object.entries(channels).map(([ch, st]) => (
               <span
                 key={ch}
-                title={st}
+                data-tip={st}
                 className={
                   st === "sent"
                     ? "rounded-md bg-brand-50 px-2 py-0.5 text-[11px] text-brand-700"
@@ -47,7 +49,7 @@ function NotificationSummary({ results }: { results: Record<string, unknown> }) 
 }
 
 export function AppointmentDrawer({ appointmentId, initial, onClose }: { appointmentId: string; initial: Appointment; onClose: () => void }) {
-  const { user } = useAuth();
+  const { isAdmin } = useAuth();
   // Read through the list cache so status changes elsewhere reflect here.
   const { data: fresh } = useAppointments({ patient_id: initial.patient.id });
   const a = fresh?.find((x) => x.id === appointmentId) ?? initial;
@@ -90,7 +92,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
         mode === "view" && requested ? (
           <div className="flex flex-wrap gap-2">
             <Button icon={Check} loading={approve.pending} onClick={() => approve.run(a)}>
-              Approve for {format(parseISO(a.start_at), "EEE d MMM, h:mm a")}
+              Accept for {format(parseISO(a.start_at), "EEE d MMM, h:mm a")}
             </Button>
             <Button variant="danger" icon={XCircle} onClick={() => setMode("cancel")}>
               Decline
@@ -154,7 +156,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
           </div>
         </dl>
 
-        {requested && <Notice tone="brand">Requested by the patient — the time above is what they asked for. Approve it, decline it, or drag the request onto the schedule to pick another slot.</Notice>}
+        {requested && <Notice tone="brand">Requested by the patient — the time above is what they asked for. Accept it, decline it, or pick another time from the Requests card.</Notice>}
         {a.cancel_reason && <Notice tone="red">Cancelled: {a.cancel_reason}</Notice>}
 
         {mode === "reschedule" && (
@@ -170,21 +172,15 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
             )}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Date">
-                <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                <DatePicker value={date} onChange={setDate} today />
               </Field>
               <Field label="Time">
                 <Input type="time" value={time} step={300} onChange={(e) => setTime(e.target.value)} />
               </Field>
             </div>
-            {user?.role === "admin" && (
+            {isAdmin && (
               <Field label="Doctor">
-                <Select value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                  {doctors?.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {doctorName(d.full_name)}
-                    </option>
-                  ))}
-                </Select>
+                <DropDown value={doctorId} onChange={setDoctorId} options={(doctors ?? []).map((d) => ({ value: d.id, label: doctorName(d.full_name) }))} />
               </Field>
             )}
             <div className="flex gap-2">

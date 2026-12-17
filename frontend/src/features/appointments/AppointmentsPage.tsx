@@ -1,50 +1,61 @@
-import { addDays, addWeeks, format, isSameDay, isToday, parseISO, startOfWeek } from "date-fns";
+import { addDays, addMonths, differenceInCalendarDays, endOfMonth, parseISO, startOfMonth, startOfWeek } from "date-fns";
 import clsx from "clsx";
-import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, MousePointerClick, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, List } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useQuickActions } from "@/app/QuickActions";
-import { AppointmentBadge, PersonCell } from "@/components/domain";
-import { Avatar, Badge, Button, Card, EmptyState, Input, PageHeader, PageLoader, Segmented, Select } from "@/components/ui/primitives";
+import { TopbarSlot } from "@/app/TopbarSlot";
+import { Button, Card, PageLoader, Segmented } from "@/components/ui/primitives";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { APPOINTMENT_STATUS, doctorName, fmtTime, toLocalIso } from "@/lib/format";
-import { useAppointments, useDoctors, useUpdateAppointment } from "@/lib/queries";
+import { doctorName, toLocalIso } from "@/lib/format";
+import { useAppointments, useUpdateAppointment } from "@/lib/queries";
 import type { Appointment, AppointmentStatus } from "@/lib/types";
 import { AppointmentDrawer } from "./AppointmentDrawer";
+import { LIMIT, ListView, passesFilters, type Filters, type View } from "./ListView";
+import { MonthView } from "./MonthView";
 import { RequestsCard, UpcomingCard, useApprove } from "./RequestsPanel";
 import { ScheduleGrid, type DropTarget, type GridColumn } from "./ScheduleGrid";
+import { CALENDAR_STATUSES, dayOf, fmtDay, onCalendar, plusDays, solid, STATUS, tint, UNASSIGNED, useScheduleDoctors, when, ymd, type ScheduleDoctor } from "./schedule";
 
-type View = "day" | "week" | "list";
-const ymd = (d: Date) => format(d, "yyyy-MM-dd");
-/** Holds a slot on the calendar (requests don't until approved; cancellations no longer do). */
-const onCalendar = (a: Appointment) => a.status !== "cancelled" && a.status !== "requested";
-
+type Range = [from: string, to: string];
+const NONE: Appointment[] = [];
 const navBtn = "inline-grid h-10 w-10 place-items-center rounded-full bg-surface text-ink-soft shadow-card hover:text-ink";
 
-/** Day tiles for the visible week with the number booked; click one to open that day. */
-function WeekStrip({ start, anchor, appointments, onPick }: { start: Date; anchor: Date; appointments: Appointment[]; onPick: (d: Date) => void }) {
+function rangeLabel([from, to]: Range) {
+  if (from === to) return fmtDay(from, "d MMMM yyyy");
+  if (from.endsWith("-01") && to === ymd(endOfMonth(parseISO(from)))) return fmtDay(from, "MMMM yyyy");
+  const start = from.slice(0, 7) === to.slice(0, 7) ? "d" : from.slice(0, 4) === to.slice(0, 4) ? "d MMM" : "d MMM yyyy";
+  return `${fmtDay(from, start)} – ${fmtDay(to, "d MMM yyyy")}`;
+}
+
+/** Doctor filter in the top bar; the numbers are bookings in the dates on show. */
+function DoctorPills({ doctors, value, onChange, appointments }: { doctors: ScheduleDoctor[]; value: string; onChange: (id: string) => void; appointments: Appointment[] }) {
+  const pill = "inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold text-ink";
+  const ring = (on: boolean, color: string) => `inset 0 0 0 ${on ? `2px ${color}` : "1px rgb(var(--line-2))"}`;
   return (
-    <div className="mt-4 grid grid-cols-[repeat(7,minmax(74px,1fr))] gap-2 overflow-x-auto" aria-label="This week">
-      {Array.from({ length: 7 }, (_, i) => {
-        const day = addDays(start, i);
-        const count = appointments.filter((a) => onCalendar(a) && isSameDay(parseISO(a.start_at), day)).length;
-        const today = isToday(day);
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2" role="group" aria-label="Filter calendar by doctor">
+      {doctors.length > 1 && (
+        <button type="button" aria-pressed={!value} onClick={() => onChange("")} className={clsx(pill, "bg-surface")} style={{ boxShadow: ring(!value, "rgb(var(--brand-600))") }}>
+          All doctors
+          <b className="font-bold">{appointments.length}</b>
+        </button>
+      )}
+      {doctors.map((d) => {
+        const on = value === d.id;
         return (
           <button
-            key={i}
+            key={d.id}
             type="button"
-            onClick={() => onPick(day)}
-            aria-current={today ? "date" : undefined}
-            className={clsx(
-              "grid justify-items-center gap-0.5 rounded-[14px] px-1.5 py-2.5 transition-colors",
-              today ? "bg-brand-600 text-on-brand" : clsx("bg-sunk text-ink ring-1 ring-inset hover:ring-field", isSameDay(day, anchor) ? "ring-ink" : "ring-line"),
-            )}
+            aria-pressed={on}
+            onClick={() => onChange(on ? "" : d.id)}
+            className={pill}
+            style={{ background: on ? tint(d) : "rgb(var(--surface))", boxShadow: ring(on, solid(d)), opacity: value && !on ? 0.65 : 1 }}
           >
-            <small className={clsx("text-xs font-semibold uppercase tracking-[0.05em]", today ? "text-on-brand" : "text-ink-faint")}>{format(day, "EEE")}</small>
-            <b className="font-display text-[22px] font-semibold leading-tight">{format(day, "d")}</b>
-            <span className={clsx("text-xs", today ? "text-on-brand" : "text-ink-soft")}>{count ? `${count} booked` : "Free"}</span>
+            <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: solid(d) }} />
+            {d.label}
+            <b className="font-bold">{appointments.filter((a) => a.doctor?.id === d.id).length}</b>
           </button>
         );
       })}
@@ -53,282 +64,231 @@ function WeekStrip({ start, anchor, appointments, onPick }: { start: Date; ancho
 }
 
 export function AppointmentsPage() {
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
   const { openBooking } = useQuickActions();
-  // Doctors work a day at a time; the front desk plans the week.
-  const [view, setView] = useState<View>(isAdmin ? "week" : "day");
-  const [anchor, setAnchor] = useState(new Date());
+  const today = ymd(new Date());
+  const [view, setView] = useState<View>("day");
+  const [list, setList] = useState(false);
+  const [date, setDate] = useState(today);
+  // Dates picked by hand in the list; otherwise the day, week or month around `date`.
+  const [range, setRange] = useState<Range | null>(null);
   // "View schedule" on a doctor's card links here with ?doctor=<id>.
   const [params] = useSearchParams();
   const [doctorId, setDoctorId] = useState(() => params.get("doctor") ?? "");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [q, setQ] = useState("");
+  const [statuses, setStatuses] = useState<AppointmentStatus[]>([]);
+  const [filters, setFilters] = useState<Filters>({});
   const [selected, setSelected] = useState<Appointment | null>(null);
-  const { data: doctors } = useDoctors();
 
-  const range = useMemo(() => {
-    if (view === "day") return { start: anchor, end: anchor };
-    const start = startOfWeek(anchor, { weekStartsOn: 1 });
-    return { start, end: addDays(start, 6) };
-  }, [view, anchor]);
+  const [from, to] = useMemo((): Range => {
+    if (list && range) return range;
+    const d = parseISO(date);
+    if (view === "day") return [date, date];
+    if (view === "month") return [ymd(startOfMonth(d)), ymd(endOfMonth(d))];
+    const monday = startOfWeek(d, { weekStartsOn: 1 });
+    return [ymd(monday), ymd(addDays(monday, 6))];
+  }, [view, list, range, date]);
 
-  const { data, isLoading } = useAppointments({
-    start: ymd(range.start),
-    end: ymd(range.end),
-    doctor_id: doctorId || undefined,
-    status: view === "list" ? statusFilter || undefined : undefined,
-    q: view === "list" ? q || undefined : undefined,
-  });
-  const appointments = data ?? [];
-  const visible = view === "list" ? appointments : appointments.filter(onCalendar);
-  const { data: requestData, isLoading: requestsLoading } = useAppointments({ status: "requested", doctor_id: doctorId || undefined });
-  // Next two weeks of booked work, for the side panel (independent of the day/week being viewed).
-  const { data: aheadData } = useAppointments({
-    start: ymd(new Date()),
-    end: ymd(addDays(new Date(), 14)),
-    doctor_id: doctorId || undefined,
-    status: "scheduled,confirmed,checked_in",
-  });
-  const upcoming = (aheadData ?? []).filter((a) => parseISO(a.end_at) >= new Date());
-  const requests = requestData ?? [];
+  const { data, isLoading } = useAppointments({ start: from, end: to, limit: 2000 });
+  const booked = useMemo(() => data?.filter(onCalendar) ?? NONE, [data]);
+  const { data: requestData, isLoading: requestsLoading } = useAppointments({ status: "requested" });
+  // Next two weeks of booked work, for the side panel (independent of the dates being viewed).
+  const { data: aheadData } = useAppointments({ start: today, end: plusDays(today, 14), status: "scheduled,confirmed,checked_in" });
+  const onScreen = useMemo(() => [...booked, ...(requestData ?? NONE), ...(aheadData ?? NONE)], [booked, requestData, aheadData]);
+  const { doctors, doctorOf } = useScheduleDoctors(onScreen);
+
+  const mine = (a: Appointment) => !doctorId || a.doctor?.id === doctorId;
+  const requests = (requestData ?? NONE).filter(mine);
+  const upcoming = (aheadData ?? NONE).filter((a) => mine(a) && parseISO(a.end_at) >= new Date());
+  const ofDoctor = booked.filter(mine);
+  // In the list, the status pills count what the column filters leave.
+  const counted = list ? ofDoctor.filter((a) => passesFilters(a, filters)) : ofDoctor;
+  const okStatus = (a: Appointment) => !statuses.length || statuses.includes(a.status);
+  const shown = ofDoctor.filter(okStatus);
+  const mixed = !doctorId && doctors.length > 1;
+
+  /* ---------- Moving through time ---------- */
+  const step = (n: number) => {
+    if (list && range) {
+      const length = differenceInCalendarDays(parseISO(range[1]), parseISO(range[0])) + 1;
+      const next: Range = [plusDays(range[0], n * length), plusDays(range[1], n * length)];
+      setRange(next);
+      setDate(next[0]);
+    } else setDate(view === "month" ? ymd(addMonths(parseISO(date), n)) : plusDays(date, n * LIMIT[view]));
+  };
+  const pickRange = (which: "from" | "to", day: string) => {
+    const max = LIMIT[view] - 1;
+    const keep = Math.min(differenceInCalendarDays(parseISO(to), parseISO(from)), max);
+    let next: Range = which === "from" ? [day, to] : [from, day];
+    const length = differenceInCalendarDays(parseISO(next[1]), parseISO(next[0]));
+    if (length < 0 || length > max) next = which === "from" ? [day, plusDays(day, keep)] : [plusDays(day, -keep), day];
+    setRange(next);
+    setDate(next[0]);
+  };
+  const show = (v: View, day = date) => {
+    setView(v);
+    setDate(day);
+    setRange(null);
+  };
+
+  /* ---------- Drag and drop ---------- */
   const approve = useApprove();
   const update = useUpdateAppointment();
-
-  const moveTo = (a: Appointment, startAt: string, doctorId: string | undefined, allowOverlap = false) =>
+  const moveTo = (a: Appointment, startAt: string, toDoctor: string | undefined, allowOverlap = false) =>
     update.mutate(
-      { id: a.id, start_at: startAt, doctor_id: doctorId, allow_overlap: allowOverlap },
+      { id: a.id, start_at: startAt, doctor_id: toDoctor, allow_overlap: allowOverlap },
       {
-        onSuccess: (m) => toast.success(`Moved ${m.patient.full_name} to ${format(parseISO(m.start_at), "EEE d MMM, h:mm a")}`, { description: "Patient and doctor notified." }),
+        onSuccess: (m) => toast.success(`Moved ${m.patient.full_name} to ${when(m.start_at)}`),
         onError: (err) =>
           err instanceof ApiError && err.status === 409
-            ? toast.error(err.message, { action: { label: "Move anyway", onClick: () => moveTo(a, startAt, doctorId, true) } })
+            ? toast.error(err.message, { duration: 8000, action: { label: "Move anyway", onClick: () => moveTo(a, startAt, toDoctor, true) } })
             : toast.error(err.message),
       },
     );
-
-  // A request dropped on the grid is approved at that slot; a booked appointment is moved there.
-  const onDrop = ({ appointment: a, date, time, doctorId: column }: DropTarget) => {
-    const startAt = toLocalIso(date, time);
+  // A request dropped on the grid is accepted at that slot; a booked appointment is moved there.
+  const onDrop = ({ appointment: a, date: day, time, doctorId: column }: DropTarget) => {
+    const startAt = toLocalIso(day, time);
     if (a.status === "requested") {
-      if (column && a.doctor && column !== a.doctor.id) return toast.error(`This request is for ${doctorName(a.doctor.full_name)} — drop it in their column.`);
+      if (column && a.doctor && column !== a.doctor.id) return toast.error(`This request is for ${doctorName(a.doctor.full_name)}, so drop it in their column`);
       return approve.run(a, startAt);
     }
     if (parseISO(a.start_at).getTime() === parseISO(startAt).getTime() && (!column || column === a.doctor?.id)) return;
     moveTo(a, startAt, isAdmin && column !== a.doctor?.id ? column : undefined);
   };
 
-  const step = (dir: number) => setAnchor((d) => (view === "day" ? addDays(d, dir) : addWeeks(d, dir)));
-  const label =
+  /* ---------- Calendar ---------- */
+  const doctorsWithUnassigned = shown.some((a) => !a.doctor) ? [...doctors, UNASSIGNED] : doctors;
+  const columns: GridColumn[] =
     view === "day"
-      ? format(anchor, "EEEE, d MMMM yyyy")
-      : `${format(range.start, "d MMM")} – ${format(range.end, range.start.getMonth() === range.end.getMonth() ? "d" : "d MMM")}, ${format(range.end, "yyyy")}`;
-
-  const columns: GridColumn[] = useMemo(() => {
-    if (view === "day") {
-      // Admin's day view: one column per doctor — who's free when, at a glance.
-      const cols = (doctorId ? doctors?.filter((d) => d.id === doctorId) : isAdmin ? doctors : doctors?.filter((d) => d.id === user?.doctor?.id)) ?? [];
-      return cols.map((d) => ({
-        key: d.id,
-        header: (
-          <span className="flex items-center justify-center gap-2">
-            <Avatar name={d.full_name} size="sm" />
-            <span className="truncate text-sm font-semibold text-ink">{doctorName(d.full_name)}</span>
-          </span>
-        ),
-        items: visible.filter((a) => a.doctor?.id === d.id),
-        slotContext: { date: ymd(anchor), doctorId: d.id },
-      }));
-    }
-    return Array.from({ length: 7 }, (_, i) => {
-      const day = addDays(range.start, i);
-      return {
-        key: ymd(day),
-        highlight: isToday(day),
-        header: (
-          <span>
-            {format(day, "EEE")}
-            <b className={clsx("block font-display text-lg font-semibold", isToday(day) ? "text-brand-700" : "text-ink")}>{format(day, "d")}</b>
-          </span>
-        ),
-        items: visible.filter((a) => isSameDay(parseISO(a.start_at), day)),
-        slotContext: { date: ymd(day), doctorId: doctorId || undefined },
-      };
-    });
-  }, [view, doctors, doctorId, visible, range.start, anchor, isAdmin, user]);
-
-  const counts = useMemo(() => {
-    const c: Partial<Record<AppointmentStatus, number>> = {};
-    appointments.forEach((a) => (c[a.status] = (c[a.status] ?? 0) + 1));
-    return c;
-  }, [appointments]);
-
-  const sideCards = (
-    <>
-      <RequestsCard
-        requests={requests}
-        loading={requestsLoading}
-        showDoctor={isAdmin && !doctorId}
-        onOpen={setSelected}
-        subtitle={isAdmin ? "Doctors and patients asking for a slot" : "Patients asking to see you"}
-      />
-      <UpcomingCard upcoming={upcoming} showDoctor={isAdmin && !doctorId} onOpen={setSelected} />
-    </>
-  );
-  const todayCount = appointments.filter((a) => onCalendar(a) && isToday(parseISO(a.start_at))).length;
-  const summary = [
-    format(new Date(), "EEEE, d MMMM"),
-    view === "day" && isToday(anchor) ? `${todayCount} appointment${todayCount === 1 ? "" : "s"} today` : `${visible.length} appointment${visible.length === 1 ? "" : "s"} ${view === "day" ? "on this day" : "this week"}`,
-    requests.length ? `${requests.length} request${requests.length === 1 ? "" : "s"} waiting` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+      ? doctorsWithUnassigned
+          .filter((d) => !doctorId || d.id === doctorId)
+          .map((d) => ({
+            key: d.id,
+            title: d.label,
+            doctor: d,
+            slotSuffix: `with ${d.label}`,
+            items: shown.filter((a) => doctorOf(a).id === d.id),
+            slotContext: { date, doctorId: d.id || undefined },
+          }))
+      : Array.from({ length: 7 }, (_, i) => {
+          const day = plusDays(from, i);
+          return {
+            key: day,
+            title: fmtDay(day, "EEE d"),
+            today: day === today,
+            slotSuffix: `on ${fmtDay(day, "EEEE")}`,
+            items: shown.filter((a) => dayOf(a) === day),
+            slotContext: { date: day, doctorId: doctorId || undefined },
+          };
+        });
+  const doctorOrder = (a: Appointment) => doctorsWithUnassigned.findIndex((d) => d.id === doctorOf(a).id);
 
   return (
     <>
-      <PageHeader
-        title={isAdmin ? "Appointments" : "My schedule"}
-        subtitle={summary}
-        actions={
-          isAdmin && (
-            <Button icon={CalendarPlus} onClick={() => openBooking({ doctorId: doctorId || undefined })}>
-              Book appointment
-            </Button>
-          )
-        }
-      />
-
-      <div className={clsx("grid items-start gap-4", !isAdmin && "xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]")}>
+      <TopbarSlot>
+        <DoctorPills doctors={doctors} value={doctorId} onChange={setDoctorId} appointments={booked} />
+      </TopbarSlot>
+      <h1 className="sr-only">Schedule</h1>
+      <div className="ps-withside grid items-start gap-4">
         <Card className="p-[22px]">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Segmented
-                label="Calendar view"
-                value={view}
-                onChange={setView}
-                options={[
-                  { value: "day", label: "Day" },
-                  { value: "week", label: "Week" },
-                  { value: "list", label: "List" },
-                ]}
-              />
-              <span className="inline-flex items-center gap-2">
-                <button type="button" onClick={() => step(-1)} aria-label="Previous" className={navBtn}>
-                  <ChevronLeft className="h-5 w-5" />
-                </button>
-                <Button variant="secondary" size="sm" onClick={() => setAnchor(new Date())}>
-                  Today
-                </Button>
-                <button type="button" onClick={() => step(1)} aria-label="Next" className={navBtn}>
-                  <ChevronRight className="h-5 w-5" />
-                </button>
-              </span>
-              <span className="px-1.5 font-display text-base font-semibold text-ink">{label}</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {view === "list" && (
-                <>
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-                    <Input className="!h-10 w-48 pl-9" placeholder="Filter by patient" aria-label="Filter by patient" value={q} onChange={(e) => setQ(e.target.value)} />
-                  </div>
-                  <Select className="!h-10 w-40" aria-label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                    <option value="">All statuses</option>
-                    {Object.entries(APPOINTMENT_STATUS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </Select>
-                </>
-              )}
-              {isAdmin && (
-                <Select className="!h-10 w-56" aria-label="Doctor" value={doctorId} onChange={(e) => setDoctorId(e.target.value)}>
-                  <option value="">All doctors</option>
-                  {doctors?.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {doctorName(d.full_name)}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented
+              label="Calendar view"
+              value={view}
+              onChange={(v) => show(v)}
+              options={[
+                { value: "day", label: "Day" },
+                { value: "week", label: "Week" },
+                { value: "month", label: "Month" },
+              ]}
+            />
+            <span className="inline-flex items-center gap-2">
+              <button type="button" onClick={() => step(-1)} aria-label="Previous" className={navBtn}>
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <Button variant="secondary" onClick={() => show(view, today)} data-tip="Back to today" aria-live="polite" className="!h-10 min-w-[164px] !px-3">
+                {rangeLabel([from, to])}
+              </Button>
+              <button type="button" onClick={() => step(1)} aria-label="Next" className={navBtn}>
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </span>
           </div>
 
-          {view === "week" && <WeekStrip start={range.start} anchor={anchor} appointments={appointments} onPick={(d) => (setAnchor(d), setView("day"))} />}
-
-          {view !== "list" && (
-            <div className="mt-3.5 flex flex-wrap items-center gap-2">
-              {(["scheduled", "confirmed", "checked_in", "in_consultation", "completed", "no_show"] as AppointmentStatus[]).map((s) => (
-                <Badge key={s} tone={APPOINTMENT_STATUS[s].tone}>
-                  {APPOINTMENT_STATUS[s].label}
-                  <b className="ml-0.5 font-bold">{counts[s] ?? 0}</b>
-                </Badge>
-              ))}
-              <span className="ml-auto inline-flex items-center gap-2 text-[13px] text-ink-soft">
-                <MousePointerClick className="h-4 w-4" /> Click a slot to book, drag to move, or use Approve on a request
-              </span>
+          <div className="mt-3.5 flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              {CALENDAR_STATUSES.map((s) => {
+                const on = statuses.includes(s);
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setStatuses(on ? statuses.filter((x) => x !== s) : [...statuses, s])}
+                    className={clsx("ps-pill inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-xs font-semibold leading-none", STATUS[s].pill)}
+                    style={{ opacity: statuses.length && !on ? 0.5 : 1, boxShadow: on ? "inset 0 0 0 1.5px currentColor" : "none" }}
+                  >
+                    <span className={clsx("h-[7px] w-[7px] shrink-0 rounded-full", STATUS[s].dot)} />
+                    {STATUS[s].label}
+                    <b className="ml-0.5 font-bold">{counted.filter((a) => a.status === s).length}</b>
+                  </button>
+                );
+              })}
             </div>
-          )}
+            <button
+              type="button"
+              aria-label="List view"
+              aria-pressed={list}
+              data-tip={list ? "Back to calendar" : "Show as list"}
+              onClick={() => {
+                setList(!list);
+                setRange(null);
+              }}
+              className={clsx("inline-grid h-10 w-10 shrink-0 place-items-center rounded-full shadow-card", list ? "bg-brand-50 text-brand-700" : "bg-surface text-ink-soft hover:text-ink")}
+            >
+              <List className="h-5 w-5" strokeWidth={1.9} aria-hidden />
+            </button>
+          </div>
 
           <div className="mt-4">
-            {isLoading ? (
+            {list ? (
+              <ListView
+                view={view}
+                from={from}
+                to={to}
+                onRange={pickRange}
+                appointments={shown}
+                filters={filters}
+                onFilters={setFilters}
+                statusFiltered={statuses.length > 0}
+                onClear={() => {
+                  setStatuses([]);
+                  setFilters({});
+                }}
+                loading={isLoading}
+                doctorOf={doctorOf}
+                onOpen={setSelected}
+              />
+            ) : isLoading ? (
               <PageLoader />
-            ) : view === "list" ? (
-              appointments.length ? (
-                <div className="-mx-[22px] overflow-x-auto">
-                  <table className="table-base min-w-[640px]">
-                    <thead>
-                      <tr>
-                        <th>Date & time</th>
-                        <th>Patient</th>
-                        {isAdmin && <th>Doctor</th>}
-                        <th>Reason</th>
-                        <th>Status</th>
-                        <th>
-                          <span className="sr-only">Action</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {appointments.map((a) => (
-                        <tr key={a.id}>
-                          <td className="whitespace-nowrap">
-                            <span className="block font-semibold text-ink">{format(parseISO(a.start_at), "EEE, d MMM")}</span>
-                            <span className="text-[13px] text-ink-faint">{fmtTime(a.start_at)}</span>
-                          </td>
-                          <td>
-                            <PersonCell name={a.patient.full_name} sub={a.patient.mrn ?? undefined} href={`/patients/${a.patient.id}`} avatar={false} />
-                          </td>
-                          {isAdmin && <td className="whitespace-nowrap">{doctorName(a.doctor?.full_name)}</td>}
-                          <td className="max-w-[220px] truncate text-ink-soft">{a.reason}</td>
-                          <td>
-                            <AppointmentBadge status={a.status} />
-                          </td>
-                          <td className="text-right">
-                            <Button size="sm" variant="ghost" onClick={() => setSelected(a)}>
-                              Details
-                            </Button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <EmptyState icon={CalendarDays} title="No appointments in this range" />
-              )
+            ) : view === "month" ? (
+              <MonthView from={from} to={to} appointments={shown} requests={requests} doctors={doctorsWithUnassigned} doctorOf={doctorOf} onOpenDay={(day) => show("day", day)} />
             ) : (
               <ScheduleGrid
                 columns={columns}
-                showDoctor={isAdmin && view === "week" && !doctorId}
+                view={view}
+                doctorOf={doctorOf}
+                doctorOrder={doctorOrder}
                 onSelect={setSelected}
-                onSlot={({ date, time, doctorId: d }) => openBooking({ date, time, doctorId: d })}
+                onSlot={({ date: day, time, doctorId: d }) => openBooking({ date: day, time, doctorId: d })}
                 onDrop={onDrop}
               />
             )}
           </div>
         </Card>
-        {isAdmin ? <div className="grid items-start gap-4 lg:grid-cols-2">{sideCards}</div> : <div className="grid content-start gap-4">{sideCards}</div>}
+        <div className="ps-aside grid content-start gap-4">
+          <RequestsCard requests={requests} loading={requestsLoading} doctorOf={mixed ? doctorOf : undefined} onOpen={setSelected} />
+          <UpcomingCard upcoming={upcoming} doctorOf={mixed ? doctorOf : undefined} onOpen={setSelected} />
+        </div>
       </div>
       {selected && <AppointmentDrawer appointmentId={selected.id} initial={selected} onClose={() => setSelected(null)} />}
     </>

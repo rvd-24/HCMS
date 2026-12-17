@@ -2,6 +2,7 @@
 frontend types (frontend/src/lib/types.ts) have a single source to mirror."""
 from typing import Optional
 
+from ..security import NO_PASSWORD
 from ..db.models import Appointment, AuditEvent, Doctor, Document, Patient, PharmacyRequest, Scan, User, Visit
 
 
@@ -38,6 +39,7 @@ def user_out(u: User) -> dict:
         "full_name": u.full_name,
         "role": u.role,
         "doctor": doctor_brief(u.doctor),
+        "has_password": u.password_hash != NO_PASSWORD,
         "is_active": u.is_active,
         "last_login_at": _iso(u.last_login_at),
         "created_at": _iso(u.created_at),

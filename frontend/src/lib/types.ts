@@ -46,6 +46,8 @@ export interface User {
   role: Role;
   doctor: DoctorBrief | null;
   is_active: boolean;
+  /** False for a login that has only ever used Google. */
+  has_password: boolean;
   last_login_at: string | null;
   created_at: string;
 }
@@ -78,6 +80,8 @@ export interface Appointment {
   reason: string | null;
   location: string | null;
   status: AppointmentStatus;
+  /** In appointment lists: a consultation with none before it on the patient's record. */
+  first_consultation?: boolean;
   source: "manual" | "prescription";
   origin_visit_id: string | null;
   calendar_event_link: string | null;
@@ -220,13 +224,52 @@ export interface DoctorDashboard {
   recent_visits: Visit[];
 }
 
+export interface GoogleConnection {
+  email: string;
+  connected_at: string;
+}
+/** Codes are Meta's or Twilio's own, as of checked_at. */
+export interface WhatsAppConnection {
+  via: "twilio" | "meta";
+  number: string | null;
+  display_name: string | null;
+  name_status: string | null;
+  /** Switched on and able to send. */
+  on: boolean;
+  number_status: string | null;
+  /** Null when the provider doesn't say. */
+  verification: string | null;
+  template: string;
+  template_problem: string | null;
+  /** The number is on and the template approved, so messages go out. */
+  ready: boolean;
+  checked_at: string;
+  connected_at: string;
+}
+
+export interface WhatsAppTemplate {
+  name: string;
+  category: string | null;
+  status: string;
+  reason: string | null;
+  /** The text with sample values filled in. */
+  example: string;
+  buttons: string[];
+  /** The one Prescript sends. */
+  used: boolean;
+}
+
 export interface SystemStatus {
   clinic_name: string;
   timezone: string;
   default_slot_minutes: number;
+  pharmacy_email: string | null;
+  pharmacy_whatsapp: string | null;
   extraction_configured: boolean;
-  google_calendar_configured: boolean;
-  channels: Record<string, boolean>;
+  google_connect_available: boolean;
+  /** Example of the message Prescript submits for approval. */
+  whatsapp_template: string;
+  connections: { google?: GoogleConnection; whatsapp?: WhatsAppConnection };
   email_enabled: boolean;
   email_redirect: string | null;
 }

@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..db import session_scope
+from ..db import open_record, session_scope
 from ..db.models import Document, Patient, User, Visit, new_id
 from ..pipeline.extraction import ExtractionNotConfigured, generate_prescription_summary
 from ..pipeline.text import guess_date_from_filename, parse_time_or_default, valid_iso_date
@@ -101,7 +101,7 @@ def run_extraction(document_id: str) -> None:
     """Background job. Reads the prescription plus any child pages together,
     stores the draft on the document, and pre-matches patient/doctor."""
     with session_scope() as db:
-        document = db.get(Document, document_id)
+        document = open_record(db, Document, document_id)
         if not document:
             return
         document.status = "processing"

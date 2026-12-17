@@ -1,22 +1,26 @@
 import dataclasses
 from typing import List, Optional
 
-from ..config import get_settings
-from .base import Recipient
-from .email_gmail import GmailNotifier
-from .email_outlook import OutlookNotifier
-from .slack import SlackNotifier
-from .teams import TeamsNotifier
-from .whatsapp import WhatsAppNotifier
+from google.oauth2.credentials import Credentials
 
-# SMS paused for now — re-add SMSNotifier() below (and its import) to re-enable.
-NOTIFIERS = [
-    GmailNotifier(),
-    OutlookNotifier(),
-    SlackNotifier(),
-    TeamsNotifier(),
-    WhatsAppNotifier(),
-]
+from ..config import get_settings
+from .base import Notifier, Recipient
+from .email_gmail import GmailNotifier
+from .whatsapp import WhatsAppAccount, WhatsAppNotifier
+
+
+@dataclasses.dataclass(frozen=True)
+class Accounts:
+    """The clinic's own accounts that its messages are sent from (services/connections.py)."""
+    google: Optional[Credentials] = None
+    whatsapp: Optional[WhatsAppAccount] = None
+
+
+def _notifiers(accounts: Accounts) -> List[Notifier]:
+    # Outlook, Slack, Teams and SMS are paused for now: they send from one account shared by all
+    # clinics. To bring one back, give it a connection per clinic and add its notifier here.
+    return [GmailNotifier(accounts.google), WhatsAppNotifier(accounts.whatsapp)]
+
 
 EMAIL_CHANNELS = {"gmail", "outlook"}
 
@@ -33,15 +37,19 @@ def email_address_for(address: Optional[str]) -> Optional[str]:
 
 
 def send_to_recipient(
+    accounts: Accounts,
     recipient: Recipient,
     subject: str,
     text: str,
     html: Optional[str] = None,
     attachments: Optional[List[str]] = None,
+    short: Optional[str] = None,
 ) -> dict:
+    """`short` goes out on WhatsApp in place of `text`: patients get no diagnoses, results or
+    medicine names there (docs/whatsapp/templates.md)."""
     settings = get_settings()
     results = {}
-    for notifier in NOTIFIERS:
+    for notifier in _notifiers(accounts):
         if not notifier.is_configured():
             results[notifier.channel] = "not configured"
             continue
@@ -55,20 +63,11 @@ def send_to_recipient(
                 continue
             target = dataclasses.replace(recipient, email=email_address_for(recipient.email))
         try:
-            ok = notifier.send(target, subject, text, html=html, attachments=attachments)
+            body = short if short and notifier.channel == "whatsapp" else text
+            ok = notifier.send(target, subject, body, html=html, attachments=attachments)
             results[notifier.channel] = ("sent" if ok else "skipped (no contact info)") + (
                 f" -> redirected to {target.email}" if ok and target.email != recipient.email else ""
             )
         except Exception as error:
             results[notifier.channel] = f"error: {error}"
     return results
-
-
-def channel_status() -> dict:
-    """Which notification channels can actually deliver right now — surfaced in
-    the admin Settings screen so it's obvious why a message did or didn't go out."""
-    settings = get_settings()
-    return {
-        notifier.channel: notifier.is_configured() and (notifier.channel not in EMAIL_CHANNELS or settings.email_enabled)
-        for notifier in NOTIFIERS
-    }

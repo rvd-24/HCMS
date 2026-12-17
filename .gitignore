@@ -7,6 +7,9 @@ wheels/
 *.egg-info
 .venv
 
+# Local notes for Claude (infra IDs, working preferences)
+CLAUDE.md
+
 # Secrets — never commit
 .env
 secrets/

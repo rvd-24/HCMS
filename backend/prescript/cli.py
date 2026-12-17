@@ -5,25 +5,80 @@
     seed-demo        add synthetic demo patients/appointments (DEMO- MRNs)
     reset-db         delete the database file (uploads are kept)
     create-user      add an admin or doctor login
+    clinics          list registered clinics; switch one off or on
     ingest           extract one prescription (+ extra pages) and record it   [was: schedule_meet.py from-image]
     process-folder   ingest every image in a folder                          [was: process_visits.py]
     book             schedule a visit from existing history and notify       [was: schedule_meet.py manual]
     pharmacy         send a visit's medicines to the pharmacy                 [was: pharmacy_request.py]
-    google-auth      one-time Google OAuth consent (Calendar + Gmail)
+
+With more than one clinic, say which: `prescript --clinic "Smile Care" create-user ...`
 """
 import argparse
 import datetime
+import os
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Optional
 
 from .config import get_settings
 
 
+_clinic: Optional[str] = None  # --clinic
+
+
+@contextmanager
 def _db():
-    from .db import init_db, session_scope
+    """A session working for one clinic: --clinic, or the only one there is. The first
+    command on an empty database creates it from CLINIC_NAME and friends in .env."""
+    from sqlalchemy import select
+
+    from .db import all_clinics, init_db, scope_to, session_scope
+    from .db.models import Clinic
 
     init_db()
-    return session_scope()
+    with session_scope() as db:
+        with all_clinics(db):
+            clinics = list(db.scalars(select(Clinic).order_by(Clinic.created_at)))
+        if _clinic:
+            found = [c for c in clinics if c.id == _clinic or c.name.lower() == _clinic.lower()]
+            if len(found) != 1:
+                sys.exit(f"{'No' if not found else 'More than one'} clinic matches {_clinic!r}; see `prescript clinics`")
+            clinic = found[0]
+        elif len(clinics) > 1:
+            sys.exit("There are several clinics: add --clinic <name or id> before the command")
+        elif clinics:
+            clinic = clinics[0]
+        else:
+            s = get_settings()
+            contact = {"email": "EMAIL", "whatsapp_number": "WHATSAPP_NUMBER", "phone_number": "PHONE_NUMBER",
+                       "slack_user_id": "SLACK_ID", "teams_upn": "TEAMS_UPN"}
+            clinic = Clinic(name=s.clinic_name, timezone=s.clinic_timezone, default_slot_minutes=s.default_slot_minutes,
+                            pharmacy={k: v for k, name in contact.items() if (v := os.environ.get(f"PHARMACY_{name}"))})
+            db.add(clinic)
+            db.flush()
+        scope_to(db, clinic.id)
+        yield db
+
+
+def cmd_clinics(args):
+    from sqlalchemy import func, select
+
+    from .db import all_clinics, init_db, session_scope
+    from .db.models import Clinic, User
+
+    init_db()
+    with session_scope() as db, all_clinics(db):
+        for clinic_id, active in ((args.disable, False), (args.enable, True)):
+            if clinic_id:
+                clinic = db.get(Clinic, clinic_id)
+                if not clinic:
+                    sys.exit(f"No clinic with ID {clinic_id}")
+                clinic.is_active = active
+        db.flush()
+        logins = dict(db.execute(select(User.clinic_id, func.count()).group_by(User.clinic_id)).all())
+        for c in db.scalars(select(Clinic).order_by(Clinic.created_at)):
+            print(f"{c.id}  {c.created_at:%Y-%m-%d}  {'on ' if c.is_active else 'OFF'}  {logins.get(c.id, 0)} login(s)  {c.name}")
 
 
 def cmd_serve(args):
@@ -85,10 +140,9 @@ def cmd_reset_db(args):
 
 
 def cmd_create_user(args):
-    from sqlalchemy import select
-
-    from .db.models import Doctor, User
+    from .db.models import User
     from .security import hash_password
+    from .services.accounts import email_taken
     from .services.matching import find_doctor_by_name
 
     with _db() as db:
@@ -97,7 +151,7 @@ def cmd_create_user(args):
             doctor = find_doctor_by_name(db, args.doctor) if args.doctor else None
             if not doctor:
                 sys.exit("--doctor must name an existing doctor for doctor logins")
-        if db.scalar(select(User).where(User.email == args.email.lower())):
+        if email_taken(db, args.email):
             sys.exit(f"{args.email} already exists")
         db.add(User(email=args.email.lower(), full_name=args.name or (doctor.full_name if doctor else args.email),
                     role=args.role, password_hash=hash_password(args.password), doctor_id=doctor.id if doctor else None))
@@ -154,7 +208,8 @@ def _admin(db):
 
     from .db.models import User
 
-    return db.scalar(select(User).where(User.role == "admin").limit(1))
+    """The clinic's first login, recorded as the one who did it."""
+    return db.scalar(select(User).order_by(User.created_at).limit(1))
 
 
 def cmd_ingest(args):
@@ -234,15 +289,9 @@ def cmd_pharmacy(args):
         print(db.get(PharmacyRequest, request_id).results)
 
 
-def cmd_google_auth(args):
-    from .integrations.google import get_credentials
-
-    get_credentials(interactive=True)
-    print(f"Google authorised; token saved to {get_settings().google_token_path}")
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="prescript", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--clinic", help="name or ID of the clinic to work for (only needed when there are several)")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("serve")
@@ -274,6 +323,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--doctor", help="doctor name to link (doctor logins)")
     p.set_defaults(func=cmd_create_user)
 
+    p = sub.add_parser("clinics")
+    p.add_argument("--disable", metavar="ID", help="stop everyone at this clinic from signing in")
+    p.add_argument("--enable", metavar="ID")
+    p.set_defaults(func=cmd_clinics)
+
     p = sub.add_parser("ingest")
     p.add_argument("image")
     p.add_argument("--extra-page", action="append", help="another page of the same case sheet (repeatable)")
@@ -300,12 +354,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--visit-id", required=True)
     p.set_defaults(func=cmd_pharmacy)
 
-    sub.add_parser("google-auth").set_defaults(func=cmd_google_auth)
     return parser
 
 
 def main():
+    global _clinic
     args = build_parser().parse_args()
+    _clinic = args.clinic
     args.func(args)
 
 

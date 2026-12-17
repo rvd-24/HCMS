@@ -1,10 +1,14 @@
 // Time-grid used for both views: Week (columns = days) and Day (columns = doctors).
+// Bookings are tinted in the doctor's colour; a dot carries the status.
 // Appointments (and requests from the side panel) can be dragged onto it to set their time.
 import clsx from "clsx";
 import { parseISO } from "date-fns";
-import { useState, type DragEvent, type ReactNode } from "react";
-import { APPOINTMENT_STATUS, fmtTime, isActive, OPD_SESSIONS } from "@/lib/format";
-import type { Appointment, AppointmentStatus } from "@/lib/types";
+import { useState, type DragEvent } from "react";
+import { Avatar } from "@/components/ui/primitives";
+import { fmtTime, isActive, OPD_SESSIONS } from "@/lib/format";
+import type { Appointment } from "@/lib/types";
+import { clock, hhmm, lengthMin, solid, startMin, STATUS, tint, type ScheduleDoctor } from "./schedule";
+import { StatusDot } from "./StatusDot";
 
 const START_HOUR = 8;
 const END_HOUR = 19;
@@ -15,9 +19,6 @@ const DRAG_TYPE = "application/x-prescript-appointment";
 // The browser only reveals drag data on drop, so the item being dragged is kept here for the
 // live drop preview (its length) while it is over the grid.
 let dragging: Appointment | null = null;
-
-const durationMin = (a: Appointment) => (parseISO(a.end_at).getTime() - parseISO(a.start_at).getTime()) / 60000;
-const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
 /** Make an element draggable onto the grid as this appointment. */
 export function appointmentDragProps(a: Appointment) {
@@ -32,18 +33,6 @@ export function appointmentDragProps(a: Appointment) {
   };
 }
 
-// Event blocks: tinted by status, same tones as the status pills; text stays ink.
-const BLOCK: Record<AppointmentStatus, string> = {
-  requested: "bg-transparent border-[1.5px] border-dashed border-warn-line",
-  scheduled: "bg-surface border border-dashed border-line-2",
-  confirmed: "bg-info-bg border border-info-line",
-  checked_in: "bg-warn-bg border border-warn-line",
-  in_consultation: "bg-vio-bg border border-vio-line",
-  completed: "bg-brand-50 border border-brand-200",
-  cancelled: "bg-surface border border-danger-line line-through",
-  no_show: "bg-danger-bg border border-danger-line",
-};
-
 const FIRST_OPD = Math.min(...OPD_SESSIONS.map((s) => s.start));
 const LAST_OPD = Math.max(...OPD_SESSIONS.map((s) => s.end));
 /** Start of each break between OPD sessions (where the "Closed" label goes). */
@@ -51,8 +40,12 @@ const BREAKS = OPD_SESSIONS.map((s) => s.end).filter((end) => end < LAST_OPD && 
 
 export interface GridColumn {
   key: string;
-  header: ReactNode;
-  highlight?: boolean;
+  title: string;
+  /** Day view: the column's doctor. */
+  doctor?: ScheduleDoctor;
+  today?: boolean;
+  /** Said after the time on an empty slot, e.g. "on Tuesday". */
+  slotSuffix: string;
   items: Appointment[];
   /** What a click on an empty slot in this column should prefill. */
   slotContext: { date: string; doctorId?: string };
@@ -65,8 +58,9 @@ export interface DropTarget {
   doctorId?: string;
 }
 
-/** Side-by-side lanes for overlapping appointments within one column. */
-function layout(items: Appointment[]) {
+/** Side-by-side lanes for overlapping appointments within one column. Where they all overlap
+    each other, the doctors keep the same left-to-right order all day. */
+function layout(items: Appointment[], order: (a: Appointment) => number) {
   const sorted = [...items].sort((a, b) => a.start_at.localeCompare(b.start_at));
   const placed: { a: Appointment; lane: number; lanes: number }[] = [];
   let cluster: typeof placed = [];
@@ -75,6 +69,7 @@ function layout(items: Appointment[]) {
   const flush = () => {
     const lanes = Math.max(1, laneEnds.length);
     cluster.forEach((c) => (c.lanes = lanes));
+    if (cluster.length === lanes) [...cluster].sort((x, y) => order(x.a) - order(y.a)).forEach((c, lane) => (c.lane = lane));
     cluster = [];
     laneEnds = [];
   };
@@ -94,29 +89,27 @@ function layout(items: Appointment[]) {
   return placed;
 }
 
-function minutesFromStart(iso: string) {
-  const d = parseISO(iso);
-  return (d.getHours() - START_HOUR) * 60 + d.getMinutes();
-}
-
 export function ScheduleGrid({
   columns,
+  view,
+  doctorOf,
+  doctorOrder,
   onSelect,
   onSlot,
   onDrop,
-  showDoctor,
 }: {
   columns: GridColumn[];
+  view: "day" | "week";
+  doctorOf: (a: Appointment) => ScheduleDoctor;
+  doctorOrder: (a: Appointment) => number;
   onSelect: (a: Appointment) => void;
   onSlot: (ctx: { date: string; time: string; doctorId?: string }) => void;
   /** An appointment or request was dropped on a slot. */
   onDrop?: (target: DropTarget) => void;
-  showDoctor?: boolean;
 }) {
+  const day = view === "day";
   const slots = Array.from({ length: (END_HOUR - START_HOUR) * 2 }, (_, i) => i);
   const height = slots.length * SLOT_PX;
-  const now = new Date();
-  const nowOffset = (((now.getHours() - START_HOUR) * 60 + now.getMinutes()) / 30) * SLOT_PX;
   const [preview, setPreview] = useState<{ col: string; minutes: number; length: number } | null>(null);
 
   // Start time (minutes since midnight) of the 15-minute slot under the pointer, kept inside the grid.
@@ -131,7 +124,7 @@ export function ScheduleGrid({
         if (!dragging || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
-        const length = durationMin(dragging);
+        const length = lengthMin(dragging);
         const minutes = minutesAt(e, length);
         if (preview?.col !== c.key || preview.minutes !== minutes) setPreview({ col: c.key, minutes, length });
       },
@@ -144,18 +137,25 @@ export function ScheduleGrid({
         const a = dragging;
         dragging = null;
         if (!a) return;
-        onDrop({ appointment: a, date: c.slotContext.date, time: hhmm(minutesAt(e, durationMin(a))), doctorId: c.slotContext.doctorId });
+        onDrop({ appointment: a, date: c.slotContext.date, time: hhmm(minutesAt(e, lengthMin(a))), doctorId: c.slotContext.doctorId });
       },
     };
 
   return (
     <div className="overflow-x-auto rounded-[18px] ring-1 ring-inset ring-line">
-      {/* Fills the card; only scrolls sideways when the columns (124px each) genuinely don't fit, e.g. a week on a narrow screen. */}
-      <div style={{ display: "grid", gridTemplateColumns: `64px repeat(${columns.length}, minmax(124px, 1fr))` }}>
+      {/* Fills the card; only scrolls sideways when the columns genuinely don't fit, e.g. a week on a narrow screen. */}
+      <div style={{ display: "grid", gridTemplateColumns: `64px repeat(${columns.length}, minmax(${day ? 124 : 96}px, 1fr))` }}>
         <div className="sticky left-0 z-10 border-b border-line bg-surface" />
         {columns.map((c) => (
-          <div key={c.key} className="border-b border-l border-line bg-surface px-2 py-2.5 text-center text-[13px] font-semibold text-ink-faint">
-            {c.header}
+          <div
+            key={c.key}
+            className="border-b border-l border-line bg-surface px-2 py-2.5 text-center text-[13px] font-semibold"
+            style={{ boxShadow: `inset 0 3px 0 ${c.doctor ? solid(c.doctor) : c.today ? "rgb(var(--brand-600))" : "transparent"}` }}
+          >
+            <span className="flex items-center justify-center gap-2">
+              {c.doctor && <Avatar name={c.doctor.fullName} size="sm" color={solid(c.doctor)} />}
+              <span className={clsx("truncate text-sm font-semibold", c.today ? "text-brand-700" : "text-ink")}>{c.title}</span>
+            </span>
           </div>
         ))}
 
@@ -186,7 +186,7 @@ export function ScheduleGrid({
                 <button
                   key={i}
                   type="button"
-                  aria-label={`Book at ${time}${closed ? " (clinic closed)" : ""}`}
+                  aria-label={`Book at ${time}${closed ? " (clinic closed)" : ""} ${c.slotSuffix}`}
                   onClick={() => onSlot({ ...c.slotContext, time })}
                   className={clsx(
                     "group/slot relative block w-full transition-colors hover:bg-brand-50",
@@ -201,7 +201,7 @@ export function ScheduleGrid({
                 </button>
               );
             })}
-            {OPD_SESSIONS.map((s) => (
+            {day && OPD_SESSIONS.map((s) => (
               <span
                 key={s.label}
                 className="pointer-events-none absolute right-1 z-[5] rounded-md bg-brand-50 px-1.5 py-0.5 text-[11.5px] font-semibold text-brand-700"
@@ -210,7 +210,7 @@ export function ScheduleGrid({
                 {s.label}
               </span>
             ))}
-            {BREAKS.map((start) => (
+            {day && BREAKS.map((start) => (
               <span
                 key={start}
                 className="pointer-events-none absolute left-1 z-[5] rounded-md bg-surface px-1.5 py-0.5 text-[11.5px] font-semibold text-ink-soft"
@@ -227,38 +227,51 @@ export function ScheduleGrid({
                 {fmtTime(`2000-01-01T${hhmm(preview.minutes)}:00`)}
               </div>
             )}
-            {c.highlight && nowOffset > 0 && nowOffset < height && (
-              <div className="pointer-events-none absolute inset-x-0 z-[7] border-t-2 border-danger" style={{ top: nowOffset }} aria-hidden>
-                <span className="absolute -left-1 -top-[5px] h-2 w-2 rounded-full bg-danger" />
-              </div>
-            )}
-            {layout(c.items).map(({ a, lane, lanes }) => {
-              const top = Math.max(0, (minutesFromStart(a.start_at) / 30) * SLOT_PX);
-              const h = Math.max(22, (durationMin(a) / 30) * SLOT_PX - 3);
+            {layout(c.items, doctorOrder).map(({ a, lane, lanes }) => {
+              const doctor = doctorOf(a);
+              const shared = lanes > 1;
+              const start = startMin(a);
+              const time = clock(start);
+              const reason = a.reason || "Appointment";
               const movable = !!onDrop && isActive(a.status);
+              const pad = day ? 8 : shared ? 2 : 6;
+              const textOverflow = shared ? "clip" : "ellipsis";
               return (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => onSelect(a)}
                   {...(movable ? appointmentDragProps(a) : {})}
-                  title={`${a.patient.full_name} · ${a.reason ?? ""}`}
-                  aria-label={`${a.patient.full_name}, ${fmtTime(a.start_at)}, ${APPOINTMENT_STATUS[a.status].label}`}
+                  data-tip={`${a.patient.full_name}\n${time} · ${reason}\n${doctor.label} · ${STATUS[a.status].label}`}
+                  aria-label={`${a.patient.full_name}, ${time}, ${reason}, ${doctor.label}, ${STATUS[a.status].label}`}
                   className={clsx(
-                    "absolute z-[6] overflow-hidden rounded-[9px] px-2 py-[5px] text-left text-ink transition-colors hover:z-10 hover:border-brand-600",
+                    "absolute z-[6] overflow-hidden rounded-[9px] py-[5px] text-left text-ink hover:z-10",
                     movable && "cursor-grab active:cursor-grabbing",
                     preview && "pointer-events-none",
-                    BLOCK[a.status],
                   )}
-                  style={{ top: top + 1, height: h, left: `calc(${(lane / lanes) * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}
+                  style={{
+                    paddingLeft: pad,
+                    paddingRight: pad,
+                    top: Math.max(0, ((start - START_HOUR * 60) / 30) * SLOT_PX) + 1,
+                    height: Math.max(22, (lengthMin(a) / 30) * SLOT_PX - 3),
+                    left: `calc(${(lane / lanes) * 100}% + 2px)`,
+                    width: `calc(${100 / lanes}% - 4px)`,
+                    background: `linear-gradient(${tint(doctor)}, ${tint(doctor)}), rgb(var(--surface))`,
+                    border: `1px solid ${tint(doctor, "--tint-line")}`,
+                  }}
                 >
-                  <p className="truncate text-xs font-semibold leading-tight">{a.patient.full_name}</p>
-                  {h > 34 && (
-                    <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">
-                      {fmtTime(a.start_at)}
-                      {showDoctor && a.doctor ? ` · Dr. ${a.doctor.full_name.split(" ")[0]}` : a.reason ? ` · ${a.reason}` : ""}
-                    </p>
-                  )}
+                  <span className="flex items-center gap-1.5">
+                    <span className="min-w-0 flex-1 truncate text-xs font-semibold leading-tight" style={{ textOverflow }}>
+                      {shared ? a.patient.full_name.split(" ")[0] : a.patient.full_name}
+                    </span>
+                    {day && <StatusDot status={a.status} />}
+                  </span>
+                  <span className="mt-0.5 flex items-center justify-between gap-px text-ink-soft" style={{ fontSize: shared ? 11 : 11.5 }}>
+                    <span className="min-w-0 truncate" style={{ textOverflow }}>
+                      {!day && shared ? time.slice(0, -3) : `${time} · ${reason}`}
+                    </span>
+                    {!day && <StatusDot status={a.status} />}
+                  </span>
                 </button>
               );
             })}

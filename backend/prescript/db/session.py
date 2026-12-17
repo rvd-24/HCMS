@@ -1,10 +1,11 @@
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..config import get_settings
+from . import scope
 from .models import Base
 
 settings = get_settings()
@@ -36,9 +37,22 @@ if _is_sqlite:
         cursor.close()
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+scope.install(SessionLocal)
+
+
+def _check_migrated() -> None:
+    """create_all never alters a table, so stop here rather than fail on every query."""
+    schema = inspect(engine)
+    if schema.has_table("users") and "clinic_id" not in {c["name"] for c in schema.get_columns("users")}:
+        raise RuntimeError(
+            "This database is from before clinics were separated. "
+            + ("Run `uv run prescript reset-db --yes`, then `setup`." if _is_sqlite
+               else "Run `uv run python deploy/run_sql.py deploy/sql/2026-12-18-clinics.sql` first.")
+        )
 
 
 def init_db() -> None:
+    _check_migrated()
     try:
         Base.metadata.create_all(engine)
     except DBAPIError as error:
@@ -73,7 +87,8 @@ def get_db():
 
 @contextmanager
 def session_scope() -> Session:
-    """For background jobs and the CLI: commits on success, rolls back on error."""
+    """For background jobs and the CLI: commits on success, rolls back on error.
+    Set the clinic first (db/scope.py)."""
     db = SessionLocal()
     try:
         yield db

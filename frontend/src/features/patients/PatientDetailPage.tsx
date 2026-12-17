@@ -67,7 +67,7 @@ export function PatientDetailPage() {
       />
     );
 
-  const noContact = !patient.email && !patient.whatsapp_number && !patient.phone_number && !patient.slack_user_id;
+  const noContact = !patient.email && !patient.whatsapp_number;
   const dental = isDentalCare(visitList, [patient.notes]);
   const firstVisit = visitList
     .map((v) => v.visit_date)
@@ -82,8 +82,8 @@ export function PatientDetailPage() {
   return (
     <div className="flex flex-col gap-4">
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 px-1 pt-1 text-sm text-ink-faint">
-        <Link to="/patients" className="text-ink-soft hover:text-ink hover:underline">
-          {isAdmin ? "Patients" : "My patients"}
+        <Link to="/patients" className="ps-link text-ink-soft">
+          Patients
         </Link>
         <ChevronRight className="h-4 w-4" />
         <span aria-current="page">{patient.full_name}</span>
@@ -139,7 +139,7 @@ export function PatientDetailPage() {
         {contacts.length > 0 && (
           <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {contacts.map((c) => (
-              <a key={c.href} href={c.href} target={c.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" className="text-brand-700 underline-offset-[3px] hover:underline">
+              <a key={c.href} href={c.href} target={c.href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" className="ps-link text-brand-700 underline-offset-[3px]">
                 {c.label}
               </a>
             ))}
@@ -166,7 +166,7 @@ export function PatientDetailPage() {
         <Card>
           <CardHeader
             title="Tooth chart"
-            subtitle="FDI numbering. Select a tooth to see its findings and scans."
+            subtitle="FDI numbering"
             className="flex-wrap"
             actions={
               <Tabs

@@ -1,57 +1,23 @@
-// Single source for the sidebar. To add a feature: add a route in App.tsx and
-// an entry here with the roles that may see it — nothing else in the shell changes.
-import {
-  CalendarDays,
-  FileScan,
-  History,
-  LayoutDashboard,
-  Settings,
-  ShieldCheck,
-  Stethoscope,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
-import type { Role } from "@/lib/types";
+// Single source for the side panel and for the admin pages linked from Settings.
+// To add a screen: add a route in App.tsx and an entry here.
+import { CalendarDays, FileScan, History, LayoutDashboard, ShieldCheck, Stethoscope, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   to: string;
-  label: string | Partial<Record<Role, string>>;
+  label: string;
   icon: LucideIcon;
-  roles: Role[];
-  /** Key into the live counters shown as a pill next to the label. */
-  badge?: "pendingReview";
 }
 
-export interface NavSection {
-  title: string;
-  items: NavItem[];
-}
-
-export const NAV: NavSection[] = [
-  {
-    title: "Basics",
-    items: [
-      // Doctors land on their schedule instead of a dashboard.
-      { to: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin"] },
-      { to: "/appointments", label: { admin: "Appointments", doctor: "My schedule" }, icon: CalendarDays, roles: ["admin", "doctor"] },
-      { to: "/patients", label: { admin: "Patients", doctor: "My patients" }, icon: Users, roles: ["admin", "doctor"] },
-      { to: "/prescriptions", label: "Prescriptions", icon: FileScan, roles: ["admin", "doctor"], badge: "pendingReview" },
-    ],
-  },
-  {
-    title: "Hospital",
-    items: [
-      { to: "/doctors", label: "Doctors", icon: Stethoscope, roles: ["admin"] },
-      { to: "/users", label: "Users & access", icon: ShieldCheck, roles: ["admin"] },
-      { to: "/activity", label: "Activity log", icon: History, roles: ["admin"] },
-    ],
-  },
-  {
-    title: "Others",
-    items: [{ to: "/settings", label: "Settings", icon: Settings, roles: ["admin", "doctor"] }],
-  },
+export const NAV: NavItem[] = [
+  { to: "/appointments", label: "Schedule", icon: CalendarDays },
+  { to: "/patients", label: "Patients", icon: Users },
+  { to: "/prescriptions", label: "Prescriptions", icon: FileScan },
 ];
 
-export const navLabel = (item: NavItem, role: Role) => (typeof item.label === "string" ? item.label : item.label[role] ?? "");
-
-export const ROLE_LABEL: Record<Role, string> = { admin: "Hospital admin", doctor: "Doctor" };
+/** Pages for running the clinic. Not in the side panel; Settings links to them. */
+export const ADMIN_PAGES: (NavItem & { description: string })[] = [
+  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, description: "Today’s numbers, trends and who’s in" },
+  { to: "/doctors", label: "Doctors", icon: Stethoscope, description: "All profiles, including inactive ones, and new logins" },
+  { to: "/users", label: "Users & access", icon: ShieldCheck, description: "Who can log in to this clinic" },
+  { to: "/activity", label: "Activity log", icon: History, description: "Who changed what, and when" },
+];

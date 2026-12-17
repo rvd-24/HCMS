@@ -8,8 +8,8 @@ import datetime
 import uuid
 from typing import List, Optional
 
-from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, String, Text, Boolean
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy import JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column, relationship
 
 
 def new_id() -> str:
@@ -38,13 +38,48 @@ SCAN_KINDS = ("xray", "opg")
 DOCUMENT_STATUSES = ("uploaded", "processing", "extracted", "failed", "confirmed", "attached")
 
 
-class Department(Base):
-    __tablename__ = "departments"
+class Clinic(Base):
+    __tablename__ = "clinics"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    name: Mapped[str] = mapped_column(String(200), unique=True)
+    name: Mapped[str] = mapped_column(String(200))
+    timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")  # IANA name
+    default_slot_minutes: Mapped[int] = mapped_column(Integer, default=30)
+    # Where this clinic's medicine requests go: Recipient fields (email, whatsapp_number, ...).
+    pharmacy: Mapped[dict] = mapped_column(JSON, default=dict)
+    # Off = nobody at the clinic can sign in (`prescript clinics --disable`).
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
+    updated_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now, onupdate=now)
 
 
-class Doctor(Base):
+class ClinicOwned:
+    """Rows that belong to one clinic. db/scope.py filters and stamps clinic_id by itself;
+    a new table holding clinic data must use this too."""
+
+    @declared_attr
+    def clinic_id(cls) -> Mapped[str]:
+        return mapped_column(ForeignKey("clinics.id"), index=True)
+
+
+class ClinicConnection(ClinicOwned, Base):
+    """An outside account the clinic connected, which its messages and bookings go through."""
+    __tablename__ = "clinic_connections"
+    __table_args__ = (UniqueConstraint("clinic_id", "provider", name="uq_clinic_connections_provider"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    provider: Mapped[str] = mapped_column(String(20))  # google | whatsapp
+    details: Mapped[dict] = mapped_column(JSON, default=dict)  # what the clinic may see, nothing secret
+    secret: Mapped[str] = mapped_column(Text)  # encrypted token (security.seal)
+    connected_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
+
+
+class Department(ClinicOwned, Base):
+    __tablename__ = "departments"
+    __table_args__ = (UniqueConstraint("clinic_id", "name", name="uq_departments_clinic_name"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(200))
+
+
+class Doctor(ClinicOwned, Base):
     __tablename__ = "doctors"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     full_name: Mapped[str] = mapped_column(String(200))
@@ -67,7 +102,7 @@ class Doctor(Base):
     user: Mapped[Optional["User"]] = relationship(back_populates="doctor", uselist=False)
 
 
-class User(Base):
+class User(ClinicOwned, Base):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
@@ -80,14 +115,16 @@ class User(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
 
     doctor: Mapped[Optional[Doctor]] = relationship(back_populates="user", lazy="joined")
+    clinic: Mapped[Clinic] = relationship(lazy="joined")
 
 
-class Patient(Base):
+class Patient(ClinicOwned, Base):
     __tablename__ = "patients"
+    __table_args__ = (UniqueConstraint("clinic_id", "mrn", name="uq_patients_clinic_mrn"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     # The hospital's patient ID / MRN as printed on prescriptions (e.g.
     # KIMS22512260127) — the key treatment history is linked by.
-    mrn: Mapped[Optional[str]] = mapped_column(String(64), unique=True, index=True)
+    mrn: Mapped[Optional[str]] = mapped_column(String(64))
     full_name: Mapped[str] = mapped_column(String(200))
     email: Mapped[Optional[str]] = mapped_column(String(320))
     phone_number: Mapped[Optional[str]] = mapped_column(String(40))
@@ -101,7 +138,7 @@ class Patient(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
 
 
-class Visit(Base):
+class Visit(ClinicOwned, Base):
     __tablename__ = "visits"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), index=True)
@@ -127,7 +164,7 @@ class Visit(Base):
     )
 
 
-class Document(Base):
+class Document(ClinicOwned, Base):
     """Every uploaded image: prescriptions awaiting review, extra pages of a
     case sheet, pharmacy receipts. Replaces source_image / extra_pages /
     pharmacy_receipts on the old JSON visit record."""
@@ -157,12 +194,12 @@ class Document(Base):
     patient: Mapped[Optional[Patient]] = relationship()
 
 
-class Appointment(Base):
+class Appointment(ClinicOwned, Base):
     __tablename__ = "appointments"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), index=True)
     doctor_id: Mapped[Optional[str]] = mapped_column(ForeignKey("doctors.id"), index=True)
-    # Naive datetimes in the clinic's local timezone (settings.clinic_timezone).
+    # Naive datetimes in the clinic's local timezone (clinics.timezone).
     start_at: Mapped[datetime.datetime] = mapped_column(DateTime, index=True)
     end_at: Mapped[datetime.datetime] = mapped_column(DateTime)
     reason: Mapped[Optional[str]] = mapped_column(String(500))
@@ -185,7 +222,7 @@ class Appointment(Base):
     doctor: Mapped[Optional[Doctor]] = relationship(lazy="joined")
 
 
-class Scan(Base):
+class Scan(ClinicOwned, Base):
     """A radiograph on a patient's record. The image itself is a Document (kind "scan"),
     so it is stored and served like every other upload."""
     __tablename__ = "scans"
@@ -203,7 +240,7 @@ class Scan(Base):
     document: Mapped[Document] = relationship(lazy="joined")
 
 
-class PharmacyRequest(Base):
+class PharmacyRequest(ClinicOwned, Base):
     __tablename__ = "pharmacy_requests"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     visit_id: Mapped[str] = mapped_column(ForeignKey("visits.id"), index=True)
@@ -215,7 +252,7 @@ class PharmacyRequest(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
 
 
-class AuditEvent(Base):
+class AuditEvent(ClinicOwned, Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     actor_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"))

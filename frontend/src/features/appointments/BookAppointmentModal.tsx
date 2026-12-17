@@ -3,8 +3,10 @@ import { AlertTriangle, BellRing } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PatientPicker } from "@/components/domain";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { DropDown } from "@/components/ui/DropDown";
 import { Modal } from "@/components/ui/overlays";
-import { Button, Field, Input, Notice, Select, Toggle } from "@/components/ui/primitives";
+import { Button, Field, Input, Notice, Toggle } from "@/components/ui/primitives";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { doctorName, toLocalIso } from "@/lib/format";
@@ -34,9 +36,9 @@ export function BookAppointmentModal({ prefill, onClose }: { prefill: BookingPre
   const [reason, setReason] = useState(prefill.reason ?? "Follow-up");
   const [location, setLocation] = useState(prefill.location ?? "");
   const [notify, setNotify] = useState(true);
-  // Front desk can pass a patient's ask to the doctor instead of booking it outright.
+  // A patient's ask can go to another doctor to approve instead of being booked outright.
   const [request, setRequest] = useState(false);
-  const canRequest = user?.role === "admin" && !!doctorId;
+  const canRequest = !!doctorId && doctorId !== user?.doctor?.id;
   const asRequest = request && canRequest;
   const [conflict, setConflict] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,38 +113,31 @@ export function BookAppointmentModal({ prefill, onClose }: { prefill: BookingPre
           <PatientPicker value={patient} onChange={setPatient} autoFocus={!patient} />
         </Field>
         <Field label="Doctor">
-          <Select
+          <DropDown
             value={doctorId}
-            disabled={user?.role === "doctor"}
-            onChange={(e) => {
-              setDoctorId(e.target.value);
+            onChange={(id) => {
+              setDoctorId(id);
               setConflict(null);
             }}
-          >
-            <option value="">Unassigned</option>
-            {doctors?.map((d) => (
-              <option key={d.id} value={d.id}>
-                {doctorName(d.full_name)}
-                {d.specialty ? ` — ${d.specialty}` : ""}
-              </option>
-            ))}
-          </Select>
+            options={[
+              { value: "", label: "Unassigned" },
+              ...(doctors ?? []).map((d) => ({ value: d.id, label: `${doctorName(d.full_name)}${d.specialty ? ` — ${d.specialty}` : ""}` })),
+            ]}
+          />
         </Field>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Field label="Date">
-            <Input type="date" value={date} onChange={(e) => (setDate(e.target.value), setConflict(null))} required />
+            <DatePicker value={date} onChange={(d) => (setDate(d), setConflict(null))} today required />
           </Field>
           <Field label="Time">
             <Input type="time" value={time} step={300} onChange={(e) => (setTime(e.target.value), setConflict(null))} required />
           </Field>
           <Field label="Duration" className="col-span-2 sm:col-span-1">
-            <Select value={duration} onChange={(e) => (setDuration(Number(e.target.value)), setConflict(null))}>
-              {[15, 20, 30, 45, 60, 90].map((m) => (
-                <option key={m} value={m}>
-                  {m} min
-                </option>
-              ))}
-            </Select>
+            <DropDown
+              value={String(duration)}
+              onChange={(m) => (setDuration(Number(m)), setConflict(null))}
+              options={[...new Set([15, 20, 30, 45, 60, 90, duration])].sort((a, b) => a - b).map((m) => ({ value: String(m), label: `${m} min` }))}
+            />
           </Field>
         </div>
         <Field label="Reason">
@@ -166,7 +161,7 @@ export function BookAppointmentModal({ prefill, onClose }: { prefill: BookingPre
             checked={notify}
             onChange={setNotify}
             label="Send invites & notifications"
-            description="Calendar invite plus email/WhatsApp/Slack to the patient and doctor, with the full treatment history PDF attached."
+            description="Calendar invite plus email and WhatsApp to the patient and doctor, with the full treatment history PDF attached."
           />
           {notify && system && !system.email_enabled && (
             <p className="mt-2 flex items-center gap-1.5 pl-12 text-xs font-medium text-warn">
@@ -178,9 +173,9 @@ export function BookAppointmentModal({ prefill, onClose }: { prefill: BookingPre
               <BellRing className="h-3.5 w-3.5" /> Test mode: emails go to {system.email_redirect}.
             </p>
           )}
-          {notify && system?.email_enabled && !system.google_calendar_configured && (
+          {notify && system?.email_enabled && !system.connections.google && (
             <p className="mt-2 flex items-center gap-1.5 pl-12 text-xs font-medium text-warn">
-              <BellRing className="h-3.5 w-3.5" /> Google isn't connected — notifications go out, but no calendar event is created.
+              <BellRing className="h-3.5 w-3.5" /> Google isn't connected, so no emails or calendar invites will be sent. Connect it under Clinic Profile.
             </p>
           )}
         </div>}

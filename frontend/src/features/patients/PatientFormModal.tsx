@@ -1,18 +1,27 @@
+import { format } from "date-fns";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { DropDown } from "@/components/ui/DropDown";
 import { Modal } from "@/components/ui/overlays";
-import { Button, Field, Input, Notice, Select, Textarea } from "@/components/ui/primitives";
+import { Button, Field, Input, Notice, Textarea } from "@/components/ui/primitives";
 import { useSavePatient } from "@/lib/queries";
 import type { Patient } from "@/lib/types";
 
-const FIELDS = ["full_name", "mrn", "email", "phone_number", "whatsapp_number", "slack_user_id", "teams_upn", "date_of_birth", "sex", "address", "notes"] as const;
+const FIELDS = ["full_name", "mrn", "email", "phone_number", "whatsapp_number", "date_of_birth", "sex", "address", "notes"] as const;
+const SEX = [
+  { value: "", label: "—" },
+  { value: "F", label: "Female" },
+  { value: "M", label: "Male" },
+  { value: "Other", label: "Other" },
+];
 type Form = Record<(typeof FIELDS)[number], string>;
 
 export function PatientFormModal({ patient, onClose, onSaved }: { patient?: Patient; onClose: () => void; onSaved?: (p: Patient) => void }) {
   const save = useSavePatient();
   const [form, setForm] = useState<Form>(() => Object.fromEntries(FIELDS.map((f) => [f, (patient?.[f] as string | null) ?? ""])) as Form);
   const [error, setError] = useState<string | null>(null);
-  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof Form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,15 +67,10 @@ export function PatientFormModal({ patient, onClose, onSaved }: { patient?: Pati
             <Input value={form.mrn} onChange={set("mrn")} placeholder="e.g. KIMS22512260127" />
           </Field>
           <Field label="Date of birth">
-            <Input type="date" value={form.date_of_birth} onChange={set("date_of_birth")} />
+            <DatePicker value={form.date_of_birth} max={format(new Date(), "yyyy-MM-dd")} clearable onChange={(d) => setForm((f) => ({ ...f, date_of_birth: d }))} />
           </Field>
           <Field label="Sex">
-            <Select value={form.sex} onChange={set("sex")}>
-              <option value="">—</option>
-              <option value="F">Female</option>
-              <option value="M">Male</option>
-              <option value="Other">Other</option>
-            </Select>
+            <DropDown value={form.sex} onChange={(sex) => setForm((f) => ({ ...f, sex }))} options={SEX} />
           </Field>
         </div>
         <p className="pt-2 text-sm font-semibold text-ink">Contact & notifications</p>
@@ -79,9 +83,6 @@ export function PatientFormModal({ patient, onClose, onSaved }: { patient?: Pati
           </Field>
           <Field label="WhatsApp number">
             <Input value={form.whatsapp_number} onChange={set("whatsapp_number")} placeholder="91XXXXXXXXXX" />
-          </Field>
-          <Field label="Slack member ID">
-            <Input value={form.slack_user_id} onChange={set("slack_user_id")} />
           </Field>
         </div>
         <Field label="Address">

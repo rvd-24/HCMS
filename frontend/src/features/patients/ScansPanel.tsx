@@ -7,6 +7,7 @@ import { Expand, ImagePlus, ScanLine, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AuthImage } from "@/components/domain";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { Modal } from "@/components/ui/overlays";
 import { Badge, Button, Card, CardHeader, Field, Input, Notice, Segmented, Spinner } from "@/components/ui/primitives";
 import { fmtDate } from "@/lib/format";
@@ -120,7 +121,7 @@ function UploadScanModal({ patientId, tooth, onClose }: { patientId: string; too
             </Field>
           )}
           <Field label="Date taken" className={kind === "opg" ? "col-span-2" : undefined}>
-            <Input type="date" value={takenOn} onChange={(e) => setTakenOn(e.target.value)} />
+            <DatePicker value={takenOn} onChange={setTakenOn} today clearable />
           </Field>
         </div>
         <Field label="Note">

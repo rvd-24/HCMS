@@ -11,10 +11,10 @@ from typing import Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .config import get_settings
 from .db.models import Appointment, Department, Doctor, Document, Patient, User, Visit
 from .pipeline.text import locate_image, parse_time_or_default, valid_iso_date
 from .security import hash_password, verify_password
+from .services.clinic import current_clinic
 from .services.matching import clean_patient_name, find_doctor_by_name, find_patient_by_mrn, remember_doctor_alias
 from .services.records import to_stored_path
 
@@ -169,7 +169,7 @@ def import_legacy_json(db: Session, json_path: Path, images_dir: Path) -> dict:
         status = "completed" if happened else ("no_show" if start < datetime.datetime.now() else "scheduled")
         db.add(Appointment(
             patient_id=visit.patient_id, doctor_id=visit.doctor_id, start_at=start,
-            end_at=start + datetime.timedelta(minutes=get_settings().default_slot_minutes),
+            end_at=start + datetime.timedelta(minutes=current_clinic(db).default_slot_minutes),
             reason=nv.get("reason") or "Follow-up", location=nv.get("location") or visit.clinic_name,
             status=status, source="prescription", origin_visit_id=visit.id,
             completed_at=start if status == "completed" else None,
@@ -239,7 +239,7 @@ def seed_demo(db: Session, seed: int = 7) -> dict:
                 appt = Appointment(
                     patient_id=patient.id, doctor_id=doctor.id, start_at=start,
                     end_at=start + datetime.timedelta(minutes=30), reason=rng.choice(DEMO_REASONS),
-                    location=get_settings().clinic_name, status=status, source="manual",
+                    location=current_clinic(db).name, status=status, source="manual",
                     completed_at=start if status == "completed" else None,
                 )
                 db.add(appt)
@@ -247,7 +247,7 @@ def seed_demo(db: Session, seed: int = 7) -> dict:
                 if status == "completed" and rng.random() < 0.5:
                     diagnosis, meds = rng.choice(DEMO_DIAGNOSES)
                     db.add(Visit(patient_id=patient.id, doctor_id=doctor.id, visit_date=day,
-                                 clinic_name=get_settings().clinic_name, diagnosis=diagnosis, medications=meds,
+                                 clinic_name=current_clinic(db).name, diagnosis=diagnosis, medications=meds,
                                  summary=f"Demo visit — {diagnosis}"))
     # Pending requests for the next few days, at the time each patient asked for.
     requests = 0
@@ -263,7 +263,7 @@ def seed_demo(db: Session, seed: int = 7) -> dict:
                 db.add(Appointment(
                     patient_id=rng.choice(patients).id, doctor_id=doctor.id, start_at=start,
                     end_at=start + datetime.timedelta(minutes=30), reason=rng.choice(DEMO_REQUEST_REASONS),
-                    location=get_settings().clinic_name, status="requested", source="manual",
+                    location=current_clinic(db).name, status="requested", source="manual",
                 ))
                 requests += 1
     db.flush()

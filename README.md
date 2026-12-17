@@ -5,7 +5,9 @@ Upload a photo of a case sheet → AI extracts it → a person reviews it → it
 history, and the follow-up visit is booked and announced (calendar invite + email/WhatsApp/Slack,
 with the full treatment-history PDF attached).
 
-Two logins today: **Hospital admin** (everything) and **Doctor** (own schedule and patients).
+It serves several clinics, each seeing only its own data. Every login can see and manage its whole
+clinic; linking one to a doctor profile lets it set that doctor's availability. New clinics register at
+`/signup` with a Google account while `PRESCRIPT_REGISTRATION_ENABLED=true`.
 
 ## Run it
 
@@ -36,7 +38,9 @@ patients/doctors/pharmacy. Admin → Settings shows the current mode.
 | `prescript book --patient-id … --date … --time …` | `schedule_meet.py manual` |
 | `prescript process-folder [dir]` | `process_visits.py` |
 | `prescript pharmacy --visit-id …` | `pharmacy_request.py` |
-| `prescript google-auth` | first run of `google_services.py` |
+| `prescript clinics [--disable ID] [--enable ID]` | new: list clinics, lock one out or let it back in |
+
+With more than one clinic, say which one a command is for: `prescript --clinic "Smile Care" book …`.
 
 The originals are kept untouched in `legacy/` for reference — safe to delete once you're happy.
 

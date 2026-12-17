@@ -1,5 +1,5 @@
 // Looping illustration of the core flow: scan → extract → book → notify. Sample data only.
-import { Check, Hash, Mail, MessageCircle, Pill, ScanLine, Sparkles } from "lucide-react";
+import { Check, BellRing, Mail, MessageCircle, Pill, ScanLine, Sparkles } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { EcgLine } from "@/components/viz";
 
@@ -121,7 +121,7 @@ const CHANNELS = [
   { icon: MessageCircle, label: "WhatsApp sent", tone: "bg-emerald-500" },
   { icon: Mail, label: "Invite + history PDF", tone: "bg-coral-500" },
   { icon: Pill, label: "Medicines sent to pharmacy", tone: "bg-sky-500" },
-  { icon: Hash, label: "Doctor pinged on Slack", tone: "bg-violet-500" },
+  { icon: BellRing, label: "Doctor notified", tone: "bg-violet-500" },
 ];
 
 function NotifyChips({ cycle }: { cycle: number }) {

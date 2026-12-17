@@ -1,14 +1,15 @@
 """Request bodies. Validation lives here; responses come from serializers.py."""
 import datetime
-from typing import List, Literal, Optional
+import re
+from typing import Annotated, List, Literal, Optional, Union
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
-from ..db.models import APPOINTMENT_STATUSES, DOCTOR_STATUSES, ROLES
+from ..db.models import APPOINTMENT_STATUSES, DOCTOR_STATUSES
 
 AppointmentStatus = Literal[APPOINTMENT_STATUSES]  # type: ignore[valid-type]
 DoctorStatus = Literal[DOCTOR_STATUSES]  # type: ignore[valid-type]
-Role = Literal[ROLES]  # type: ignore[valid-type]
 
 
 class LoginIn(BaseModel):
@@ -16,9 +17,69 @@ class LoginIn(BaseModel):
     password: str
 
 
+class GoogleLoginIn(BaseModel):
+    credential: str = Field(max_length=8192)  # ID token from Google
+
+
 class ChangePasswordIn(BaseModel):
-    current_password: str
+    current_password: str = ""
     new_password: str = Field(min_length=8)
+
+
+def _known_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ValueError, OSError, ZoneInfoNotFoundError):
+        raise ValueError("Unknown timezone")
+    return value
+
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ClinicDetailsIn(BaseModel):
+    name: Name
+    timezone: Annotated[str, Field(max_length=64), AfterValidator(_known_timezone)]  # IANA name
+    default_slot_minutes: int = Field(ge=5, le=240)
+
+
+class ClinicIn(ClinicDetailsIn):
+    pharmacy_email: Optional[str] = Field(default=None, max_length=320)
+    pharmacy_whatsapp: Optional[str] = Field(default=None, max_length=40)
+
+
+class RegisterIn(ClinicDetailsIn):
+    credential: str = Field(max_length=8192)  # ID token from Google
+    doctor_name: Name
+    specialty: Optional[str] = Field(default=None, max_length=200)
+
+
+class GoogleConnectIn(BaseModel):
+    code: str = Field(min_length=1, max_length=2048)  # one-time code from Google's popup
+
+
+MetaId = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^\d{5,25}$")]
+
+
+ApiToken = Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=1024, pattern=r"^\S+$")]
+
+
+class MetaConnectIn(BaseModel):
+    via: Literal["meta"]
+    account_id: MetaId
+    phone_number_id: MetaId
+    token: ApiToken
+    pin: Optional[Annotated[str, StringConstraints(pattern=r"^\d{6}$")]] = None
+
+
+class TwilioConnectIn(BaseModel):
+    via: Literal["twilio"]
+    account_sid: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^AC[0-9a-fA-F]{32}$")]
+    token: ApiToken
+    number: Annotated[str, BeforeValidator(lambda v: re.sub(r"[\s()-]", "", str(v))), StringConstraints(pattern=r"^\+\d{8,15}$")]
+
+
+WhatsAppConnectIn = Annotated[Union[MetaConnectIn, TwilioConnectIn], Field(discriminator="via")]
 
 
 class ContactFields(BaseModel):
@@ -73,14 +134,13 @@ class DoctorStatusIn(BaseModel):
 class UserIn(BaseModel):
     email: str
     full_name: str
-    role: Role
     password: str = Field(min_length=8)
     doctor_id: Optional[str] = None
 
 
 class UserPatch(BaseModel):
+    email: Optional[str] = None
     full_name: Optional[str] = None
-    role: Optional[Role] = None
     is_active: Optional[bool] = None
     password: Optional[str] = Field(default=None, min_length=8)
     doctor_id: Optional[str] = None
@@ -90,7 +150,7 @@ class AppointmentIn(BaseModel):
     patient_id: str
     doctor_id: Optional[str] = None
     start_at: datetime.datetime
-    duration_minutes: int = Field(default=30, ge=5, le=480)
+    duration_minutes: Optional[int] = Field(default=None, ge=5, le=480)  # None: the clinic's default
     reason: Optional[str] = None
     location: Optional[str] = None
     notify: bool = True
@@ -147,7 +207,7 @@ class NewPatientIn(BaseModel):
 class FollowUpIn(BaseModel):
     """Book the follow-up straight from the review screen."""
     start_at: datetime.datetime
-    duration_minutes: int = Field(default=30, ge=5, le=480)
+    duration_minutes: Optional[int] = Field(default=None, ge=5, le=480)  # None: the clinic's default
     doctor_id: Optional[str] = None
     reason: Optional[str] = None
     location: Optional[str] = None

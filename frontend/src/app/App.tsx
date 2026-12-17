@@ -6,6 +6,8 @@ import { SettingsPage } from "@/features/admin/SettingsPage";
 import { UsersPage } from "@/features/admin/UsersPage";
 import { AppointmentsPage } from "@/features/appointments/AppointmentsPage";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { SignUpPage } from "@/features/auth/SignUpPage";
+import { ClinicProfilePage } from "@/features/clinic/ClinicProfilePage";
 import { LandingPage } from "@/features/landing/LandingPage";
 import { AdminDashboard } from "@/features/dashboard/AdminDashboard";
 import { DoctorsPage } from "@/features/doctors/DoctorsPage";
@@ -14,7 +16,6 @@ import { ReviewPage } from "@/features/documents/ReviewPage";
 import { PatientDetailPage } from "@/features/patients/PatientDetailPage";
 import { PatientsPage } from "@/features/patients/PatientsPage";
 import { useAuth } from "@/lib/auth";
-import type { Role } from "@/lib/types";
 import { AppLayout } from "./AppLayout";
 import { QuickActionsProvider } from "./QuickActions";
 
@@ -27,14 +28,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <QuickActionsProvider>{children}</QuickActionsProvider>;
 }
 
-function RoleGate({ roles, children }: { roles: Role[]; children: ReactNode }) {
-  const { user } = useAuth();
-  return user && roles.includes(user.role) ? <>{children}</> : <Navigate to="/" replace />;
-}
-
-function Home() {
-  const { user } = useAuth();
-  return user?.role === "doctor" ? <Navigate to="/appointments" replace /> : <AdminDashboard />;
+function AdminGate({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAuth();
+  return isAdmin ? <>{children}</> : <Navigate to="/" replace />;
 }
 
 export function App() {
@@ -42,6 +38,7 @@ export function App() {
     <Routes>
       <Route path="/welcome" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignUpPage />} />
       <Route
         element={
           <RequireAuth>
@@ -49,15 +46,17 @@ export function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<Home />} />
+        <Route index element={<Navigate to="/appointments" replace />} />
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="patients/:id" element={<PatientDetailPage />} />
         <Route path="prescriptions" element={<InboxPage />} />
         <Route path="prescriptions/:id" element={<ReviewPage />} />
-        <Route path="doctors" element={<RoleGate roles={["admin"]}><DoctorsPage /></RoleGate>} />
-        <Route path="users" element={<RoleGate roles={["admin"]}><UsersPage /></RoleGate>} />
-        <Route path="activity" element={<RoleGate roles={["admin"]}><ActivityPage /></RoleGate>} />
+        <Route path="clinic" element={<ClinicProfilePage />} />
+        <Route path="dashboard" element={<AdminGate><AdminDashboard /></AdminGate>} />
+        <Route path="doctors" element={<AdminGate><DoctorsPage /></AdminGate>} />
+        <Route path="users" element={<AdminGate><UsersPage /></AdminGate>} />
+        <Route path="activity" element={<AdminGate><ActivityPage /></AdminGate>} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

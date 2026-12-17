@@ -92,8 +92,8 @@ export function PatientsPage() {
   return (
     <>
       <PageHeader
-        title={isAdmin ? "Patients" : "My patients"}
-        subtitle={`${data ? `${data.total} on record · ` : ""}${isAdmin ? "Everyone registered at the clinic" : "Patients you've treated or have booked"}`}
+        title="Patients"
+        subtitle={`${data ? `${data.total} on record · ` : ""}Patients you've treated or have booked`}
         actions={
           isAdmin && (
             <Button icon={UserPlus} onClick={() => setAdding(true)}>

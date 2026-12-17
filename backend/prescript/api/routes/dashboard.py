@@ -3,13 +3,14 @@ one key here, so adding a widget = adding a key + a card."""
 import datetime
 from collections import defaultdict
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...db.models import ACTIVE_APPOINTMENT_STATUSES, NOT_BOOKED_STATUSES, Appointment, AuditEvent, Doctor, Document, Patient, User, Visit
-from ..deps import current_user, doctor_scope, require_admin
+from ...services.clinic import clinic_now
+from ..deps import current_user, require_admin
 from ..serializers import appointment_out, audit_out, doctor_out, visit_out
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -29,7 +30,7 @@ def _appointments_between(db: Session, start, end, doctor_id=None):
 
 def _trend(db: Session, days_back: int, days_forward: int, doctor_id=None):
     """Per-day counts: booked (all non-cancelled), completed, cancelled/no-show."""
-    today = datetime.date.today()
+    today = clinic_now(db).date()
     first = today - datetime.timedelta(days=days_back)
     last = today + datetime.timedelta(days=days_forward)
     rows = _appointments_between(db, *_day_bounds(first)[:1], _day_bounds(last)[1], doctor_id)
@@ -65,7 +66,7 @@ def admin_dashboard(
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    today = datetime.date.today()
+    today = clinic_now(db).date()
     today_appts = _appointments_between(db, *_day_bounds(today))
     by_status = _counts_by_status(today_appts)
     week_end = datetime.datetime.combine(today + datetime.timedelta(days=8), datetime.time.min)
@@ -114,8 +115,10 @@ def admin_dashboard(
 
 @router.get("/doctor")
 def doctor_dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    doctor_id = doctor_scope(user)
-    today = datetime.date.today()
+    doctor_id = user.doctor_id
+    if not doctor_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This login isn't linked to a doctor profile")
+    today = clinic_now(db).date()
     today_appts = _appointments_between(db, *_day_bounds(today), doctor_id)
     by_status = _counts_by_status(today_appts)
     week_start = today - datetime.timedelta(days=today.weekday())
@@ -123,7 +126,7 @@ def doctor_dashboard(user: User = Depends(current_user), db: Session = Depends(g
         db, datetime.datetime.combine(week_start, datetime.time.min),
         datetime.datetime.combine(week_start + datetime.timedelta(days=7), datetime.time.min), doctor_id,
     )
-    now_dt = datetime.datetime.now()
+    now_dt = clinic_now(db)
     next_up = next(
         (a for a in today_appts if a.status in ("scheduled", "confirmed", "checked_in") and a.end_at >= now_dt),
         None,

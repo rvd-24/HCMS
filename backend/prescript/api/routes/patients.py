@@ -1,4 +1,3 @@
-import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -8,6 +7,7 @@ from sqlalchemy.orm import Session
 from ...db import get_db
 from ...db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Patient, User, Visit
 from ...pipeline.history import build_history_pdf
+from ...services.clinic import clinic_now
 from ...services.records import audit, treatment_history, visit_to_dict
 from ..deps import current_user, doctor_scope, get_accessible_patient, require_admin
 from ..schemas import PatientIn, PatientPatch
@@ -29,7 +29,7 @@ def _patient_stats(db: Session, patient_ids: list) -> dict:
     upcoming = db.scalars(
         select(Appointment).where(
             Appointment.patient_id.in_(patient_ids),
-            Appointment.start_at >= datetime.datetime.now(),
+            Appointment.start_at >= clinic_now(db),
             Appointment.status.in_(ACTIVE_APPOINTMENT_STATUSES),
         ).order_by(Appointment.start_at)
     ).unique()

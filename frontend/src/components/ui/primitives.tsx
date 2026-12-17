@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { AlertTriangle, CheckCircle2, Info, Loader2, type LucideIcon } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { initials, type Tone } from "@/lib/format";
 
 /* ---------- Button ---------- */
@@ -143,16 +143,18 @@ export function CountBadge({ children, tone = "brand", className }: { children: 
 /* ---------- Avatar ---------- */
 const AVATAR_COLORS = ["bg-av-1", "bg-av-2", "bg-av-3", "bg-av-4", "bg-av-5"];
 
-export const avatarTone = (name: string) => AVATAR_COLORS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_COLORS.length];
+/** Which of the five avatar colours a name gets (0–4). */
+export const avatarIndex = (name: string) => [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_COLORS.length;
+export const avatarTone = (name: string) => AVATAR_COLORS[avatarIndex(name)];
 
-export function Avatar({ name, size = "md", className, title }: { name: string; size?: "sm" | "md" | "lg" | "xl"; className?: string; title?: string }) {
+export function Avatar({ name, size = "md", className, color }: { name: string; size?: "sm" | "md" | "lg" | "xl"; className?: string; color?: string }) {
   const sizes = { sm: "h-[30px] w-[30px] text-[11px]", md: "h-9 w-9 text-xs", lg: "h-14 w-14 text-[17px]", xl: "h-20 w-20 text-2xl" };
   return (
     <span
-      title={title}
+      style={color ? { background: color } : undefined}
       className={clsx(
         "inline-flex shrink-0 items-center justify-center rounded-full font-display font-bold tracking-[0.02em] text-white",
-        avatarTone(name),
+        !color && avatarTone(name),
         sizes[size],
         className,
       )}
@@ -189,19 +191,11 @@ export function Field({
   );
 }
 
-const inputBase =
+export const inputBase =
   "w-full rounded-xl border-[1.5px] border-field bg-surface px-3 text-[15px] text-ink transition-shadow placeholder:text-ink-faint focus:border-brand-600 focus:outline-none focus:ring-[3px] focus:ring-brand-600/20 disabled:bg-sunk";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return <input ref={ref} className={clsx(inputBase, "h-11", className)} {...rest} />;
-});
-
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, children, ...rest }, ref) {
-  return (
-    <select ref={ref} className={clsx(inputBase, "h-11 pr-9", className)} {...rest}>
-      {children}
-    </select>
-  );
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...rest }, ref) {
@@ -360,5 +354,19 @@ export function KeyValue({ label, children }: { label: string; children: ReactNo
       <dt className="text-xs text-ink-faint">{label}</dt>
       <dd className="mt-0.5 truncate text-sm font-semibold text-ink">{children || "—"}</dd>
     </div>
+  );
+}
+
+/** Label / value rows separated by hairlines. */
+export function KvList({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="grid">
+      {rows.map(([label, value]) => (
+        <div key={label} className="grid items-center gap-3 border-t border-line py-3 first:border-t-0 sm:grid-cols-[minmax(120px,180px)_minmax(0,1fr)]">
+          <dt className="text-sm text-ink-soft">{label}</dt>
+          <dd className="break-words font-semibold text-ink">{value || "—"}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

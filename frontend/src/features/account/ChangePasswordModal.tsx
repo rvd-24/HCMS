@@ -3,8 +3,12 @@ import { toast } from "sonner";
 import { Modal } from "@/components/ui/overlays";
 import { Button, Field, Input, Notice } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+  const { user, refreshUser } = useAuth();
+  /** A clinic that registered with Google has no password to ask for. */
+  const first = user?.has_password === false;
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -17,8 +21,9 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       await api.post("/auth/change-password", { current_password: current, new_password: next });
-      toast.success("Password changed");
+      toast.success(first ? "Password set" : "Password changed");
       onClose();
+      void refreshUser().catch(() => undefined);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -31,7 +36,8 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       size="sm"
-      title="Change password"
+      title={first ? "Set a password" : "Change password"}
+      description={first ? `You can then log in as ${user.email} without Google.` : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -45,9 +51,11 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     >
       <form id="pw-form" onSubmit={submit} className="space-y-4">
         {error && <Notice tone="red">{error}</Notice>}
-        <Field label="Current password">
-          <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
-        </Field>
+        {!first && (
+          <Field label="Current password">
+            <Input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+          </Field>
+        )}
         <Field label="New password" hint="At least 8 characters">
           <Input type="password" autoComplete="new-password" minLength={8} required value={next} onChange={(e) => setNext(e.target.value)} />
         </Field>

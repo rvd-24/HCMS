@@ -1,0 +1,372 @@
+{
+  "language": "en",
+  "clinic": {
+    "Google Maps link": ""
+  },
+  "templates": [
+    {
+      "id": "T1",
+      "title": "Welcome with appointment",
+      "name": "welcome_with_appointment",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWelcome to {{2}}! We're so glad to have you with us. 😊 You're all registered, and your first visit is booked.\n\n*Your appointment*\n{{3}} with {{4}}\nWhen: *{{5}}*\nWhere: {{6}}\n\n*Your details*\nName: {{7}}\nAge: {{8}}\nGender: {{9}}\nEmail: {{10}}\n\nIf anything doesn't look right, just tap below and we'll sort it out. We'll send you a friendly reminder before your visit. You can reply STOP anytime to turn off WhatsApp updates.\n\n— The clinic team",
+      "samples": {
+        "1": "Priya",
+        "2": "Dr. Rajeev Dental Clinic",
+        "3": "Consultation",
+        "4": "Dr. Rajeev Kumar",
+        "5": "Thursday 5 Nov at 4:30 pm",
+        "6": "12 Example Road, Indiranagar, Bengaluru 560038",
+        "7": "Priya Sharma",
+        "8": "34",
+        "9": "Female",
+        "10": "priya@example.com"
+      },
+      "buttons": [
+        {
+          "id": "reschedule",
+          "title": "Reschedule"
+        },
+        {
+          "id": "cancel",
+          "title": "Cancel"
+        },
+        {
+          "id": "fix_details",
+          "title": "Fix my details"
+        }
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "Welcome, registration only",
+      "name": "welcome_registered",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWelcome to {{2}}! We're so glad to have you with us. 😊 You're all registered.\n\n*Your details*\nName: {{3}}\nAge: {{4}}\nGender: {{5}}\nEmail: {{6}}\n\nWhenever you'd like to visit, you can book right here on WhatsApp, and we'll remind you before each appointment. You can reply STOP anytime to turn off WhatsApp updates.\n\n— The clinic team",
+      "samples": {
+        "1": "Priya",
+        "2": "Dr. Rajeev Dental Clinic",
+        "3": "Priya Sharma",
+        "4": "34",
+        "5": "Female",
+        "6": "priya@example.com"
+      },
+      "buttons": [
+        {
+          "id": "book",
+          "title": "Book appointment"
+        },
+        {
+          "id": "fix_details",
+          "title": "Fix my details"
+        },
+        {
+          "id": "got_it",
+          "title": "Got it"
+        }
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Appointment booked",
+      "name": "appointment_booked",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nYou're all set! Your {{2}} with {{3}} is booked.\n\nWhen: *{{4}}*\nWhere: {{5}}\n\nWe'll send you a friendly reminder the day before. A quick tap below lets us know the time works for you.\n\n— The {{6}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "follow-up visit",
+        "3": "Dr. Rajeev Kumar",
+        "4": "Thursday 5 Nov at 4:30 pm",
+        "5": "12 Example Road, Indiranagar, Bengaluru 560038",
+        "6": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "confirm",
+          "title": "I'll be there"
+        },
+        {
+          "id": "reschedule",
+          "title": "Reschedule"
+        },
+        {
+          "id": "cancel",
+          "title": "Cancel"
+        }
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Preparation steps ready",
+      "name": "preparation_steps_ready",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nYour {{2}} is coming up on *{{3}}*. To help everything go smoothly, there are a few simple things to do beforehand.\n\nTap below to see the steps. It only takes a minute.\n\n— The {{4}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "root canal treatment",
+        "3": "Thursday 5 Nov at 4:30 pm",
+        "4": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "view_preparation",
+          "title": "View instructions"
+        },
+        {
+          "id": "talk_to_clinic",
+          "title": "Talk to clinic"
+        }
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Appointment reminder",
+      "name": "appointment_reminder",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWe're looking forward to seeing you for your {{2}} with {{3}}.\n\nWhen: *{{4}}*\n\nJust tap below to let us know you're coming.\n\n— The {{5}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "consultation",
+        "3": "Dr. Rajeev Kumar",
+        "4": "tomorrow at 4:30 pm",
+        "5": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "confirm",
+          "title": "I'll be there"
+        },
+        {
+          "id": "reschedule",
+          "title": "Reschedule"
+        },
+        {
+          "id": "cancel",
+          "title": "Cancel"
+        }
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Appointment reminder with preparation",
+      "name": "appointment_reminder_preparation",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWe're looking forward to seeing you for your {{2}} with {{3}}.\n\nWhen: *{{4}}*\n\nA small reminder before you come: {{5}}\n\nJust tap below to let us know you're coming.\n\n— The {{6}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "root canal treatment",
+        "3": "Dr. Rajeev Kumar",
+        "4": "tomorrow at 4:30 pm",
+        "5": "Please have a light meal 2 hours before and bring any previous X-rays.",
+        "6": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "confirm",
+          "title": "I'll be there"
+        },
+        {
+          "id": "reschedule",
+          "title": "Reschedule"
+        },
+        {
+          "id": "cancel",
+          "title": "Cancel"
+        }
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "See you today",
+      "name": "appointment_today",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nSee you today at *{{2}}*! 😊\n\n📍 Directions: [Google Maps link]\n\nIf you're running a little late, just tap below and we'll let the doctor know.\n\n— The {{3}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "4:30 pm",
+        "3": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "running_late",
+          "title": "Running late"
+        }
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Appointment needs a new time",
+      "name": "appointment_needs_new_time",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWe're really sorry, but {{2}} won't be available for your appointment on *{{3}}*.\n\nWe'd love to find you a new time that works. Just tap below to choose one, or call us on {{4}} if you'd prefer to talk.\n\n— The {{5}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "Dr. Rajeev Kumar",
+        "3": "Thursday 5 Nov at 4:30 pm",
+        "4": "+91 98765 43210",
+        "5": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "pick_new_time",
+          "title": "Pick a new time"
+        },
+        {
+          "id": "cancel_after_clinic_change",
+          "title": "Cancel appointment"
+        }
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Still need a new time",
+      "name": "appointment_new_time_followup",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nJust checking in. We'd still love to find you a new time for your appointment that was on *{{2}}*.\n\nTap below whenever you're ready, or call us on {{3}}.\n\n— The {{4}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "Thursday 5 Nov at 4:30 pm",
+        "3": "+91 98765 43210",
+        "4": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "pick_new_time",
+          "title": "Pick a new time"
+        },
+        {
+          "id": "cancel_after_clinic_change",
+          "title": "Cancel appointment"
+        }
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Cancelled by the clinic",
+      "name": "appointment_cancelled_by_clinic",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWe're very sorry, but we've had to cancel your appointment on *{{2}}*. We apologise for the inconvenience.\n\nWhenever you're ready, tap below and we'll find you a new time, or call us on {{3}}.\n\n— The {{4}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "Thursday 5 Nov at 4:30 pm",
+        "3": "+91 98765 43210",
+        "4": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "book",
+          "title": "Book a new time"
+        }
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Missed appointment",
+      "name": "appointment_missed",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWe missed you at your appointment today, and we hope everything is OK.\n\nWould you like to book another time? Just tap below.\n\n— The {{2}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "book",
+          "title": "Book again"
+        },
+        {
+          "id": "no_thanks",
+          "title": "No thanks"
+        }
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Care instructions ready",
+      "name": "care_instructions_ready",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nThank you for visiting us today! We've put together some care instructions for your {{2}} to help you recover comfortably.\n\nTap below to read them.\n\n— The {{3}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "tooth extraction",
+        "3": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "view_aftercare",
+          "title": "Care instructions"
+        },
+        {
+          "id": "talk_to_clinic",
+          "title": "Talk to clinic"
+        }
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Aftercare check-in",
+      "name": "aftercare_checkin",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nWe hope you're recovering well after your {{2}}. If you have any questions about your care, we're always happy to help.\n\n— The {{3}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "tooth extraction",
+        "3": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "all_good",
+          "title": "All good"
+        },
+        {
+          "id": "ask_question",
+          "title": "I have a question"
+        }
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Follow-up due",
+      "name": "followup_visit_due",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nIt's almost time for your follow-up visit. {{2}} would like to see you again around *{{3}}*.\n\nTap below to pick a time that suits you.\n\n— The {{4}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "Dr. Rajeev Kumar",
+        "3": "20 November",
+        "4": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "book_followup",
+          "title": "Book now"
+        },
+        {
+          "id": "followup_later",
+          "title": "Remind me later"
+        },
+        {
+          "id": "followup_not_needed",
+          "title": "Not needed"
+        }
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "Clinic has replied",
+      "name": "clinic_replied",
+      "category": "UTILITY",
+      "body": "Hello {{1}},\n\nThanks for your patience! The clinic team has replied to your message. Tap below to read it.\n\n— The {{2}} team",
+      "samples": {
+        "1": "Priya",
+        "2": "Dr. Rajeev Dental Clinic"
+      },
+      "buttons": [
+        {
+          "id": "view_reply",
+          "title": "View reply"
+        }
+      ]
+    }
+  ]
+}

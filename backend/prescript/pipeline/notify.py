@@ -11,7 +11,7 @@ from typing import List, Optional
 
 from ..config import get_settings
 from ..integrations.base import Recipient
-from ..integrations.dispatch import email_address_for, send_to_recipient
+from ..integrations.dispatch import Accounts, email_address_for, send_to_recipient
 from .extraction import PrescriptionSummary
 from .history import build_history_pdf
 from .messages import (
@@ -21,10 +21,11 @@ from .messages import (
     build_patient_email_html,
     build_patient_email_text,
 )
-from .text import display_name, html_escape
+from .text import display_name, fmt_date, html_escape
 
 
 def notify_follow_up(
+    accounts: Accounts,
     prescription: PrescriptionSummary,
     start_time: datetime.datetime,
     end_time: datetime.datetime,
@@ -32,7 +33,7 @@ def notify_follow_up(
     patient: Recipient,
     doctors: List[Recipient],
     exclude_visit_id: Optional[str] = None,
-    create_calendar_event: bool = True,
+    timezone: str = "Asia/Kolkata",
 ) -> dict:
     """Given a prescription (freshly extracted, reused from storage, or synthesized
     from history for a manual booking) with next_visit set, create the calendar
@@ -53,34 +54,42 @@ def notify_follow_up(
     event_link = None
     # Calendar invites are emailed to attendees by Google, so they obey the same
     # email switch/redirect as everything else.
-    if create_calendar_event and get_settings().email_enabled:
+    if accounts.google and get_settings().email_enabled:
         from ..integrations.google import schedule_meet
 
         attendees = sorted({email_address_for(r.email) for r in [patient, *doctors] if r.email})
         event_link = schedule_meet(
+            accounts.google,
             f"Next Visit: {prescription.patient_name or 'Patient'} with {prescription.doctor_name or 'Doctor'}",
             build_calendar_description(prescription, earlier_history=earlier_history),
             start_time,
             end_time,
             attendees,
+            timezone,
             location=prescription.next_visit.location,
         )
 
+    date, time = fmt_date(prescription.next_visit.date, prescription.next_visit.time)
+    when = f"{date} at {time}." + (f" Where: {prescription.next_visit.location}." if prescription.next_visit.location else "")
     patient_results = send_to_recipient(
+        accounts,
         patient,
         f"Follow-up visit scheduled with {prescription.doctor_name or 'your doctor'}",
         build_patient_email_text(prescription, event_link, earlier_history, attachment_count),
         html=build_patient_email_html(prescription, event_link, earlier_history=earlier_history, attachment_count=attachment_count),
         attachments=attachments,
+        short=f"Your visit with {prescription.doctor_name or 'the doctor'} is booked for {when}",
     )
     doctor_results = {}
     for doctor in doctors:
         doctor_results[doctor.email or doctor.name] = send_to_recipient(
+            accounts,
             doctor,
             f"Follow-up scheduled: {prescription.patient_name or prescription.patient_id or 'Patient'}",
             build_doctor_email_text(prescription, event_link, earlier_history, attachment_count),
             html=build_doctor_email_html(prescription, event_link, earlier_history=earlier_history, attachment_count=attachment_count),
             attachments=attachments,
+            short=f"{prescription.patient_name or 'A patient'} is booked with you for {when}",
         )
 
     return {
@@ -126,7 +135,7 @@ def build_pharmacy_request_html(prescription: PrescriptionSummary, page_count: i
     """
 
 
-def send_pharmacy_request(prescription: PrescriptionSummary, pharmacy: Recipient, page_paths: List[str]) -> dict:
+def send_pharmacy_request(accounts: Accounts, prescription: PrescriptionSummary, pharmacy: Recipient, page_paths: List[str]) -> dict:
     """Relay the medicines on a case sheet to the pharmacy department, with the
     sheet (and any linked extra pages) attached."""
     prescription = prescription.model_copy(update={
@@ -135,14 +144,15 @@ def send_pharmacy_request(prescription: PrescriptionSummary, pharmacy: Recipient
     })
     if not prescription.medications:
         return {"sent": False, "reason": "no medications on this visit"}
-    if not any([pharmacy.email, pharmacy.slack_user_id, pharmacy.teams_upn, pharmacy.whatsapp_number, pharmacy.phone_number]):
-        return {"sent": False, "reason": "no pharmacy contact configured — set PHARMACY_EMAIL (or another PHARMACY_* var) in .env"}
+    if not (pharmacy.email or pharmacy.whatsapp_number):
+        return {"sent": False, "reason": "no pharmacy contact — add one under Clinic Profile > Edit"}
 
     subject = (
         f"Medicine request: {prescription.patient_name or prescription.patient_id or 'Patient'} "
         f"({prescription.doctor_name or 'N/A'})"
     )
     results = send_to_recipient(
+        accounts,
         pharmacy,
         subject,
         build_pharmacy_request_text(prescription, page_count=len(page_paths)),

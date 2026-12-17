@@ -13,7 +13,7 @@ from ...services.documents import UploadError, child_pages, confirm_document, fi
 from ...services.pharmacy import run_pharmacy_request
 from ...services.records import audit, doctor_can_access_patient, remove_file, resolve_path
 from ...services.storage import StorageError
-from ..deps import current_user, doctor_scope
+from ..deps import current_user, doctor_scope, get_accessible_patient
 from ..schemas import DocumentConfirm
 from ..serializers import appointment_out, document_out, visit_out
 
@@ -62,6 +62,8 @@ async def upload_documents(
     each file is its own prescription."""
     if not files:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No files uploaded")
+    if patient_id:
+        get_accessible_patient(patient_id, user, db)
     created, duplicates = [], []
     parent: Optional[Document] = None
     try:

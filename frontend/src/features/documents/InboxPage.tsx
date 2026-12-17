@@ -6,7 +6,6 @@ import { useQuickActions } from "@/app/QuickActions";
 import { AuthImage } from "@/components/domain";
 import { CountUp } from "@/components/ui/motion";
 import { Badge, Button, Card, Code, EmptyState, Notice, PageHeader, PageLoader, TechDetails } from "@/components/ui/primitives";
-import { useAuth } from "@/lib/auth";
 import { fmtDateTime } from "@/lib/format";
 import { useDiscardDocument, useInbox, useRetryExtraction, useSystemStatus } from "@/lib/queries";
 import type { DocumentRecord } from "@/lib/types";
@@ -59,7 +58,6 @@ function InboxHero({ onUpload, counts }: { onUpload: () => void; counts: { icon:
 }
 
 export function InboxPage() {
-  const { isAdmin } = useAuth();
   const { data, isLoading } = useInbox();
   const { data: system } = useSystemStatus();
   const { openUpload } = useQuickActions();
@@ -81,18 +79,7 @@ export function InboxPage() {
       {system && !system.extraction_configured && (
         <div className="mb-4">
           <Notice tone="amber">
-            <strong className="font-bold">Automatic reading is off.</strong> You can still upload case sheets and type the details on the review screen.{" "}
-            {isAdmin ? (
-              <>
-                Your hospital admin can turn it on in{" "}
-                <Link to="/settings" className="font-semibold text-brand-700 underline underline-offset-[3px]">
-                  Settings
-                </Link>
-                .
-              </>
-            ) : (
-              "Ask your hospital admin to turn it on."
-            )}
+            <strong className="font-bold">Automatic reading is off.</strong> You can still upload case sheets and type the details on the review screen.
             <TechDetails>
               Set <Code>OPENAI_API_KEY</Code> and <Code>OPENAI_MODEL</Code> (or <Code>AZURE_OPENAI_*</Code>) in the server’s <Code>.env</Code> file.
             </TechDetails>

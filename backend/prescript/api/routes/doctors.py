@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 from ...db import get_db
 from ...db.models import NOT_BOOKED_STATUSES, Appointment, Department, Doctor, User
 from ...security import hash_password
+from ...services.accounts import email_taken
+from ...services.clinic import clinic_now
 from ...services.records import audit
-from ..deps import current_user, require_admin, require_role
+from ..deps import current_user, require_admin
 from ..schemas import DoctorIn, DoctorPatch, DoctorStatusIn
 from ..serializers import doctor_out
 
@@ -33,7 +35,7 @@ def list_doctors(include_inactive: bool = False, _: User = Depends(current_user)
     if not include_inactive:
         stmt = stmt.where(Doctor.is_active)
     doctors = list(db.scalars(stmt).unique())
-    start = datetime.datetime.combine(datetime.date.today(), datetime.time.min)
+    start = datetime.datetime.combine(clinic_now(db).date(), datetime.time.min)
     counts = dict(db.execute(
         select(Appointment.doctor_id, func.count()).where(
             Appointment.start_at >= start,
@@ -59,7 +61,7 @@ def create_doctor(body: DoctorIn, user: User = Depends(require_admin), db: Sessi
         login_email = (body.login_email or body.email or "").strip().lower()
         if not login_email or not body.login_password:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "A login needs an email and a password (8+ characters)")
-        if db.scalar(select(User).where(func.lower(User.email) == login_email)):
+        if email_taken(db, login_email):
             raise HTTPException(status.HTTP_409_CONFLICT, f"{login_email} already has a login")
         db.add(User(email=login_email, full_name=doctor.full_name, role="doctor",
                     password_hash=hash_password(body.login_password), doctor_id=doctor.id))
@@ -85,7 +87,7 @@ def update_doctor(doctor_id: str, body: DoctorPatch, user: User = Depends(requir
 
 
 @router.post("/me/status")
-def set_my_status(body: DoctorStatusIn, user: User = Depends(require_role("doctor")), db: Session = Depends(get_db)):
+def set_my_status(body: DoctorStatusIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     doctor = db.get(Doctor, user.doctor_id) if user.doctor_id else None
     if not doctor:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This login isn't linked to a doctor profile")

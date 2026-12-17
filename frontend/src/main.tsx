@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "sonner";
 import { App } from "./app/App";
+import { Tooltips } from "./components/ui/Tooltips";
 import { ApiError } from "./lib/api";
 import { AuthProvider } from "./lib/auth";
 import { keepBackendAwake } from "./lib/keepAlive";
@@ -38,7 +39,22 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
-          <Toaster position="top-right" richColors closeButton />
+          <Tooltips />
+          <Toaster
+            position="bottom-center"
+            offset={20}
+            style={{ "--width": "min(560px, calc(100vw - 32px))" } as React.CSSProperties}
+            toastOptions={{
+              unstyled: true,
+              classNames: {
+                toast:
+                  "inset-x-0 mx-auto flex w-max max-w-full items-center gap-3 rounded-[24px] bg-ink px-5 py-3 text-sm font-semibold text-surface shadow-pop [&_[data-icon]]:hidden",
+                content: "min-w-0",
+                description: "font-medium opacity-80",
+                actionButton: "h-8 shrink-0 whitespace-nowrap rounded-full bg-surface px-3 text-ink",
+              },
+            }}
+          />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

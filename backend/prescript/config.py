@@ -1,7 +1,7 @@
 """Central settings, read once from the environment (.env at the project root).
 
 Every path the old scripts resolved relative to the current working directory
-(token.json, credentials.json, prescriptions/, data/visits.json) is anchored to
+(prescriptions/, data/visits.json) is anchored to
 PROJECT_ROOT here instead, so the CLI and the web server behave the same no
 matter where they're launched from.
 """
@@ -24,7 +24,6 @@ def _path(env_name: str, default: Path) -> Path:
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path = field(default_factory=lambda: _path("PRESCRIPT_DATA_DIR", PROJECT_ROOT / "data"))
-    secrets_dir: Path = field(default_factory=lambda: _path("PRESCRIPT_SECRETS_DIR", PROJECT_ROOT / "secrets"))
     prescriptions_dir: Path = field(default_factory=lambda: _path("PRESCRIPT_IMAGES_DIR", PROJECT_ROOT / "prescriptions"))
 
     # Deliberately not DATABASE_URL — that name in .env already points at another
@@ -41,6 +40,16 @@ class Settings:
         )
     )
 
+    # Sign in with Google (OAuth "Web application" client ID). Public, not a secret; empty hides the button.
+    google_signin_client_id: str = field(default_factory=lambda: os.environ.get("GOOGLE_SIGNIN_CLIENT_ID", "").strip())
+
+    # The same client's secret. Lets clinics connect their own Gmail and Calendar; empty = they can't.
+    google_signin_client_secret: str = field(default_factory=lambda: os.environ.get("GOOGLE_SIGNIN_CLIENT_SECRET", "").strip())
+
+    # Lets any Google account register a new clinic at /signup. Off unless true.
+    registration_enabled: bool = field(default_factory=lambda: os.environ.get("PRESCRIPT_REGISTRATION_ENABLED", "false").strip().lower() in ("1", "true", "yes"))
+
+    # Only for the first clinic, created by `prescript setup`. Clinics keep their own details.
     clinic_name: str = field(default_factory=lambda: os.environ.get("CLINIC_NAME", "Dr. Rajeev Dental Clinic"))
     clinic_timezone: str = field(default_factory=lambda: os.environ.get("CLINIC_TIMEZONE", "Asia/Kolkata"))
     default_slot_minutes: int = field(default_factory=lambda: int(os.environ.get("DEFAULT_SLOT_MINUTES", "30")))
@@ -90,14 +99,6 @@ class Settings:
     @property
     def legacy_visits_json(self) -> Path:
         return self.data_dir / "visits.json"
-
-    @property
-    def google_credentials_path(self) -> Path:
-        return self.secrets_dir / "credentials.json"
-
-    @property
-    def google_token_path(self) -> Path:
-        return self.secrets_dir / "token.json"
 
     @property
     def resolved_database_url(self) -> str:

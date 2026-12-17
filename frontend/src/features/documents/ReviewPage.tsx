@@ -4,7 +4,9 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthImage, PatientPicker } from "@/components/domain";
-import { Avatar, Button, Card, CardHeader, EmptyState, Field, Input, Notice, PageLoader, Segmented, Select, Textarea, Toggle } from "@/components/ui/primitives";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { DropDown } from "@/components/ui/DropDown";
+import { Avatar, Button, Card, CardHeader, EmptyState, Field, Input, Notice, PageLoader, Segmented, Textarea, Toggle } from "@/components/ui/primitives";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { doctorName, toLocalIso } from "@/lib/format";
@@ -105,7 +107,7 @@ export function ReviewPage() {
     setMatchedId(matched);
     setPatientMode(matched || !d?.patient_name ? "existing" : "new");
     setNewPatient({ full_name: d?.patient_name ?? "", mrn: d?.patient_id ?? "", email: "", phone_number: "" });
-    const doc_doctor = user?.role === "doctor" ? user.doctor?.id ?? "" : ex?.matched_doctor_id ?? "";
+    const doc_doctor = ex?.matched_doctor_id ?? user?.doctor?.id ?? "";
     setDoctorId(doc_doctor);
     setFollowDoctorId(doc_doctor);
     setVisit({
@@ -275,17 +277,14 @@ export function ReviewPage() {
                 <div className="space-y-4 px-5 pb-5">
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Doctor" hint={draft?.doctor_name ? `Read as "${draft.doctor_name}"` : undefined}>
-                      <Select value={doctorId} disabled={user?.role === "doctor"} onChange={(e) => setDoctorId(e.target.value)}>
-                        <option value="">Not linked to a doctor</option>
-                        {doctors?.map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {doctorName(d.full_name)}
-                          </option>
-                        ))}
-                      </Select>
+                      <DropDown
+                        value={doctorId}
+                        onChange={setDoctorId}
+                        options={[{ value: "", label: "Not linked to a doctor" }, ...(doctors ?? []).map((d) => ({ value: d.id, label: doctorName(d.full_name) }))]}
+                      />
                     </Field>
                     <Field label="Visit date">
-                      <Input type="date" value={visit.visit_date} onChange={(e) => setVisit({ ...visit, visit_date: e.target.value })} />
+                      <DatePicker value={visit.visit_date} onChange={(d) => setVisit({ ...visit, visit_date: d })} today clearable />
                     </Field>
                   </div>
                   <Field label="Clinic / department">
@@ -308,7 +307,7 @@ export function ReviewPage() {
                 <div className="space-y-4 px-5 pb-5">
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Date">
-                      <Input type="date" value={next.date} onChange={(e) => setNext({ ...next, date: e.target.value })} />
+                      <DatePicker value={next.date} onChange={(d) => setNext({ ...next, date: d })} today clearable />
                     </Field>
                     <Field label="Time" hint={!next.time ? "Not on sheet — 10:00 AM if booked" : undefined}>
                       <Input type="time" step={300} value={next.time} onChange={(e) => setNext({ ...next, time: e.target.value })} />
@@ -323,23 +322,14 @@ export function ReviewPage() {
                       <div className="mt-4 space-y-3 pl-12">
                         <div className="grid gap-3 sm:grid-cols-2">
                           <Field label="With">
-                            <Select value={followDoctorId} disabled={user?.role === "doctor"} onChange={(e) => setFollowDoctorId(e.target.value)}>
-                              <option value="">Same as visit</option>
-                              {doctors?.map((d) => (
-                                <option key={d.id} value={d.id}>
-                                  {doctorName(d.full_name)}
-                                </option>
-                              ))}
-                            </Select>
+                            <DropDown
+                              value={followDoctorId}
+                              onChange={setFollowDoctorId}
+                              options={[{ value: "", label: "Same as visit" }, ...(doctors ?? []).map((d) => ({ value: d.id, label: doctorName(d.full_name) }))]}
+                            />
                           </Field>
                           <Field label="Duration">
-                            <Select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
-                              {[15, 20, 30, 45, 60].map((m) => (
-                                <option key={m} value={m}>
-                                  {m} min
-                                </option>
-                              ))}
-                            </Select>
+                            <DropDown value={String(duration)} onChange={(m) => setDuration(Number(m))} options={[15, 20, 30, 45, 60].map((m) => ({ value: String(m), label: `${m} min` }))} />
                           </Field>
                         </div>
                         <Toggle checked={notify} onChange={setNotify} label="Send invites & notifications" description="Patient and doctor get the visit summary and full history PDF." />

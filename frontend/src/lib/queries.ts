@@ -16,6 +16,7 @@ import type {
   Scan,
   ScanKind,
   SystemStatus,
+  WhatsAppTemplate,
   User,
   Visit,
 } from "./types";
@@ -52,6 +53,8 @@ export interface AppointmentFilters {
   patient_id?: string;
   status?: string;
   q?: string;
+  /** The API returns 500 at most unless told otherwise (up to 2000). */
+  limit?: number;
 }
 export const useAppointments = (f: AppointmentFilters) =>
   useQuery({
@@ -276,5 +279,35 @@ export function useSaveUser() {
 }
 export const useAudit = (limit = 100) =>
   useQuery({ queryKey: [...keys.audit, limit], queryFn: () => api.get<AuditEvent[]>(`/audit?limit=${limit}`) });
+export function useSaveClinic() {
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (body: { name: string; timezone: string; default_slot_minutes: number; pharmacy_email: string; pharmacy_whatsapp: string }) => api.put("/clinic", body),
+    onSuccess: () => inv(keys.system, keys.audit),
+  });
+}
+export type WhatsAppForm =
+  | { via: "twilio"; account_sid: string; token: string; number: string }
+  | { via: "meta"; account_id: string; phone_number_id: string; token: string; pin: string | null };
+/** Live from Twilio or Meta, so only when someone opens the list. */
+export const useWhatsAppTemplates = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...keys.system, "whatsapp-templates"],
+    queryFn: () => api.get<WhatsAppTemplate[]>("/connections/whatsapp/templates"),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+/** Connect, check and disconnect the clinic's own Google and WhatsApp accounts. */
+export function useConnections() {
+  const inv = useInvalidate();
+  const onSuccess = () => inv(keys.system, keys.audit);
+  return {
+    connectGoogle: useMutation({ mutationFn: (code: string) => api.post("/connections/google", { code }), onSuccess }),
+    connectWhatsApp: useMutation({ mutationFn: (body: WhatsAppForm) => api.post("/connections/whatsapp", { ...body }), onSuccess }),
+    checkWhatsApp: useMutation({ mutationFn: () => api.post("/connections/whatsapp/check"), onSuccess }),
+    disconnect: useMutation({ mutationFn: (provider: "google" | "whatsapp") => api.delete(`/connections/${provider}`), onSuccess }),
+  };
+}
 export const useSystemStatus = () =>
   useQuery({ queryKey: keys.system, queryFn: () => api.get<SystemStatus>("/system/status"), staleTime: 5 * 60_000 });

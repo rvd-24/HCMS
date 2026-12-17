@@ -52,7 +52,7 @@ export function TeethInNotes({ data, selected, onSelect }: { data: ToothData; se
             type="button"
             aria-pressed={on}
             onClick={() => onSelect(pos)}
-            title={`${toothName(data.records.get(pos)!.fdi)} · ${TOOTH_STATUS[st].done}${planned ? ` · ${planned}` : ""}`}
+            data-tip={[toothName(data.records.get(pos)!.fdi), TOOTH_STATUS[st].done, planned].filter(Boolean).join("\n")}
             className={clsx(
               "relative inline-flex min-h-8 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[13px] font-semibold",
               on ? "border-ink bg-ink text-surface" : clsx("bg-surface", st === "noted" ? "border-line-2 text-ink" : STATUS_UI[st].chip),
@@ -108,7 +108,7 @@ export function ToothChart2D({ data, selected, onSelect }: { data: ToothData; se
         key={fdi}
         type="button"
         aria-label={label}
-        title={label}
+        data-tip={[toothName(rec?.fdi ?? fdi), st && TOOTH_STATUS[st].done].filter(Boolean).join("\n")}
         aria-pressed={selected === fdi}
         onClick={() => onSelect(fdi)}
         style={lower ? { marginTop: "auto", marginBottom: curve(fdi) } : { marginTop: curve(fdi) }}

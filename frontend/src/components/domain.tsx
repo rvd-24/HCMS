@@ -146,7 +146,7 @@ export function PersonCell({ name, sub, href, avatar = true }: { name: string; s
   );
 }
 
-/** Typeahead over /patients (already scoped to the doctor's patients for doctor logins). */
+/** Typeahead over /patients. */
 export function PatientPicker({ value, onChange, autoFocus }: { value: PatientBrief | null; onChange: (p: PatientBrief | null) => void; autoFocus?: boolean }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);

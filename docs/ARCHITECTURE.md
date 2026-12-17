@@ -21,7 +21,7 @@ backend/prescript/
 frontend/src/
   app/               shell: routes (App.tsx), sidebar config (navigation.ts), layout, quick actions
   components/        ui/ primitives (Button, Card, Modal…) + domain.tsx (badges, stat tiles, pickers)
-  features/<area>/   one folder per area: dashboard, appointments, patients, documents, doctors, admin
+  features/<area>/   one folder per area: dashboard, appointments, patients, documents, doctors, clinic, admin
   lib/               api client, auth, types (mirror api/serializers.py), react-query hooks, formatters
 tools/download_blobs.py   unrelated Azure blob backup utility (not part of the app)
 legacy/                   the original scripts, kept for reference
@@ -29,31 +29,31 @@ legacy/                   the original scripts, kept for reference
 
 ## Data model
 
-`Patient` (MRN from prescriptions) · `Doctor` (+ OCR name aliases) · `User` (role admin|doctor, doctor
-logins link to a Doctor) · `Visit` (one per case sheet: diagnosis, meds, summary, next-visit note) ·
+`Clinic` (name, timezone, slot length, pharmacy contact) owns everything below. `Patient` (MRN from prescriptions) · `Doctor` (+ OCR name aliases) · `User` (every login
+has the whole clinic; role is `doctor` when linked to a Doctor, else `admin`) · `Visit` (one per case sheet: diagnosis, meds, summary, next-visit note) ·
 `Document` (every image: prescription, extra page, pharmacy receipt; content-hashed) · `Appointment` ·
 `PharmacyRequest` · `AuditEvent`. Statuses are strings validated in the API, so adding one needs no migration.
 
 ## User flows
 
-**Prescription intake (admin or doctor)**
+**Prescription intake**
 Upload (one sheet, or several pages of the same sheet) → background extraction → *Prescriptions* inbox
 shows "Ready to review" → Review screen: image beside an editable form, patient/doctor pre-matched, warnings
 for anything doubtful → **Confirm** creates the visit, optionally books the follow-up (with notifications)
 and sends medicines to the pharmacy → lands on the patient's timeline. If extraction fails or isn't
 configured, the same screen is filled by hand.
 
-**Scheduling (admin)**
+**Scheduling**
 Appointments → Week (days × time) or Day (doctors × time) or List → click an empty slot or *Add appointment*
 → pick patient/doctor/time → clash with the doctor's existing booking is flagged (can override) → invite +
 notifications go out in the background → drawer to confirm, check in, reschedule, cancel or resend.
 
 **Doctor's day**
-Doctors land on My schedule (Day view; OPD hours 9 am–1 pm and 4–6 pm, the rest hatched) → Requests
+Doctors land on the clinic's schedule (Day view; OPD hours 9 am–1 pm and 4–6 pm, the rest hatched) → Requests
 panel: approve at the patient's preferred time, decline with a reason, or drag a request onto the grid to
 approve it at that slot (booked appointments can be dragged to reschedule too) → drawer: Check in → Start
 consultation → Complete → patient profile with the full cross-doctor history; set own availability
-(Available / In session / Off). The front desk files requests from *Add appointment* with "Ask the doctor
+(Available / In session / Off). Anyone can file a request to another doctor from *Add appointment* with "Ask the doctor
 to approve" (status `requested`, which holds no slot and sends nothing until approved).
 
 **Patient profile**
@@ -75,23 +75,44 @@ Settings (integration + email-mode status).
 
 ## Access rules
 
-Admin sees everything. A doctor sees appointments booked with them, and any patient they've treated or
+**Clinics are kept apart by the database session, not by each query** (`db/scope.py`). `current_user` ties the
+request's session to the login's clinic; from then on every read, count, bulk update and delete is filtered to
+that clinic and new rows are stamped with it. A session with no clinic set raises an error, so forgetting it
+fails instead of leaking. Background jobs get an ID only, so they start with `open_record(db, Model, id)`, which
+sets the clinic from the record. `all_clinics(db)` lifts the filter: only login and registration use it. Raw SQL
+(`text(...)`) is **not** filtered. An email address is one login at one clinic.
+
+An admin sees everything in their clinic. A doctor sees appointments booked with them, and any patient they've treated or
 have booked — including that patient's full history across other doctors (the whole case travels together,
 as the original emails did). Enforced server-side in `api/deps.py`; the UI only hides what the API refuses.
 
+## Each clinic's own accounts
+
+Gmail, Google Calendar and WhatsApp are connected per clinic under Clinic Profile (`services/connections.py`,
+table `clinic_connections`). Google: a popup gives a one-time code, swapped for a refresh token. WhatsApp: the
+clinic picks Twilio (Account SID, Auth Token, sender number; the default, since Meta declines many Indian cards) or
+Meta's Cloud API (account ID, phone number ID, system user token). Both implement `integrations/whatsapp.py`.
+Connecting submits the one template that notifications use. It has no buttons until the bot exists to answer taps.
+WhatsApp text to patients never holds a diagnosis or medicine (`short` in `send_to_recipient`). Tokens are encrypted with a key derived from
+`PRESCRIPT_JWT_SECRET`, so changing that secret disconnects every clinic. `accounts_for(db)` gives the session
+clinic's accounts, and everything in `integrations/` that sends takes them as an argument: there is no shared
+fallback. Outlook, Slack, Teams and SMS are paused (`integrations/dispatch.py`) because they were shared.
+
 ## Adding a feature
 
-1. Backend: model fields in `db/models.py`, a route module in `api/routes/`, register it in `api/__init__.py`;
+1. Backend: model fields in `db/models.py` (a new table must inherit `ClinicOwned`), a route module in `api/routes/`, register it in `api/__init__.py`;
    use `require_role(...)` / `doctor_scope(...)` from `deps.py` for access.
 2. Frontend: types in `lib/types.ts`, hooks in `lib/queries.ts`, a folder under `features/`, one `<Route>` in
-   `app/App.tsx` and one entry in `app/navigation.ts` (with the roles that see it).
+   `app/App.tsx` and one entry in `app/navigation.ts`.
 3. Build screens from `components/ui` and `components/domain` so they match the rest.
 
-A new role (e.g. reception, pharmacy) = add it to `ROLES`, give routes `require_role(...)`, and list it on
-the nav entries it should see.
+A limited role (e.g. reception, pharmacy) = add it to `ROLES` but not to `FULL_ACCESS` in `deps.py`, give routes
+`require_role(...)`, and narrow `isAdmin` in the frontend's `lib/auth.tsx`.
 
 ## Not done yet
 
-- Schema migrations (Alembic) — tables are created with `create_all`; fine until the schema changes on a live DB.
+- Schema migrations (Alembic) — tables are created with `create_all`; a change to an
+  existing table needs a SQL script in `deploy/sql/`, run on the live DB with
+  `deploy/run_sql.py` before the deploy.
 - Background jobs run in-process (FastAPI BackgroundTasks); move to a queue before running multiple workers.
 - Backfill of null diagnoses (`process_visits.py --backfill-null-diagnoses`) has no UI yet.

@@ -6,13 +6,13 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..config import get_settings
-from ..db import session_scope
+from ..db import open_record, session_scope
 from ..db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Doctor, Patient, User, Visit, now
 from ..integrations.dispatch import send_to_recipient
-from ..integrations.google import google_configured
 from ..pipeline.extraction import NextVisit
 from ..pipeline.notify import notify_follow_up
+from .clinic import current_clinic
+from .connections import accounts_for
 from .records import (
     audit,
     doctor_recipient,
@@ -57,7 +57,8 @@ def book(
 ) -> Appointment:
     """Book a slot, or with requested=True file a request at the patient's preferred
     time for the doctor to approve (it doesn't hold the slot, so no clash check yet)."""
-    end_at = start_at + datetime.timedelta(minutes=duration_minutes or get_settings().default_slot_minutes)
+    clinic = current_clinic(db)
+    end_at = start_at + datetime.timedelta(minutes=duration_minutes or clinic.default_slot_minutes)
     if not allow_overlap and not requested:
         clash = find_conflict(db, doctor.id if doctor else None, start_at, end_at)
         if clash:
@@ -70,7 +71,7 @@ def book(
         start_at=start_at,
         end_at=end_at,
         reason=reason or "Follow-up",
-        location=location or get_settings().clinic_name,
+        location=location or clinic.name,
         source=source,
         origin_visit_id=origin_visit_id,
         status="requested" if requested else "scheduled",
@@ -139,7 +140,7 @@ def notify_booking(appointment_id: str) -> None:
     """Background job: calendar invite + multi-channel notification with the
     full treatment history PDF, exactly as the CLI scheduler did."""
     with session_scope() as db:
-        appointment = db.get(Appointment, appointment_id)
+        appointment = open_record(db, Appointment, appointment_id)
         if not appointment:
             return
         patient, doctor = appointment.patient, appointment.doctor
@@ -159,6 +160,7 @@ def notify_booking(appointment_id: str) -> None:
         prescription = prescription_from_visit(latest, patient, doctor, next_visit)
         try:
             results = notify_follow_up(
+                accounts_for(db),
                 prescription,
                 appointment.start_at,
                 appointment.end_at,
@@ -166,7 +168,7 @@ def notify_booking(appointment_id: str) -> None:
                 patient_recipient(patient),
                 [doctor_recipient(doctor)] if doctor else [],
                 exclude_visit_id=latest.id if latest else None,
-                create_calendar_event=google_configured(),
+                timezone=current_clinic(db).timezone,
             )
         except Exception as error:
             traceback.print_exc()
@@ -180,7 +182,7 @@ def notify_booking(appointment_id: str) -> None:
 def notify_change(appointment_id: str, kind: str) -> None:
     """Short text notice for reschedules, cancellations and declined requests."""
     with session_scope() as db:
-        appointment = db.get(Appointment, appointment_id)
+        appointment = open_record(db, Appointment, appointment_id)
         if not appointment:
             return
         patient, doctor = appointment.patient, appointment.doctor
@@ -205,7 +207,8 @@ def notify_change(appointment_id: str, kind: str) -> None:
                 f"The appointment for {patient.full_name} with {doctor_name} has moved to {when}.\n"
                 f"Location: {appointment.location or 'TBD'}"
             )
-        results = {"patient": send_to_recipient(patient_recipient(patient), subject, text)}
+        accounts = accounts_for(db)
+        results = {"patient": send_to_recipient(accounts, patient_recipient(patient), subject, text)}
         if doctor:
-            results["doctor"] = send_to_recipient(doctor_recipient(doctor), subject, text)
+            results["doctor"] = send_to_recipient(accounts, doctor_recipient(doctor), subject, text)
         appointment.notification_results = {**(appointment.notification_results or {}), kind: results}
