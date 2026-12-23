@@ -199,7 +199,13 @@ def _patient_notice(line: Line, appointment: Appointment, kind: str) -> Optional
         return notices.cancelled(line, appointment)
     if kind == "rescheduled":
         return notices.booked(line, appointment)
-    agreed = line.may_notify(find_chat(line.db, line.number_of(appointment.patient)))
+    if kind == "declined":
+        told = notices.declined(line, appointment)
+        if told:
+            return told
+    chat = find_chat(line.db, line.number_of(appointment.patient))
+    # A request made in the chat is answered even for "no reminders" (replies_only).
+    agreed = line.may_notify(chat) or (kind == "declined" and notices.answers_request(chat, appointment, "appointment_booked"))
     return None if agreed else notices.NOT_AGREED
 
 

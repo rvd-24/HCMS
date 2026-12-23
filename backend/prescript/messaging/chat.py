@@ -490,7 +490,7 @@ class Chat:
         book, doctors = self.draft, bookable_doctors(self.db)
         if not doctors:
             return self.hand_over(asked=True)
-        if not book.get("move") and len(self._upcoming()) >= MAX_UPCOMING:
+        if not book.get("move") and len(self._upcoming()) + len(self._requested()) >= MAX_UPCOMING:
             return self.hand_over(text="You already have several visits booked here, so I've passed this to our clinic team. They'll get back to you shortly.")
         if not book.get("reason"):
             return self._ask_reason()
@@ -644,20 +644,16 @@ class Chat:
         if not claimed:
             return
         start, doctor = claimed
-        appointment = booking.book(self.db, self.patient, doctor, start, None, reason=book["reason"], source="whatsapp", allow_overlap=True)
-        appointment.status = "confirmed"
+        # A request for the clinic to approve (Requests on the Schedule). It holds the time (slots.free_slots).
+        # Approving sends the booking confirmation (T3); declining tells the patient (notices.declined).
+        appointment = booking.book(self.db, self.patient, doctor, start, None, reason=book["reason"], source="whatsapp", requested=True)
         self.clear()
-        reminders = self.chat.consent == "granted"
         place = ", ".join(filter(None, (self.line.clinic.name, self.config.address)))
-        directions = f"\nDirections: {self.config.maps_url}" if self.config.maps_url else ""
-        last = "We'll send you a friendly reminder before your visit. See you soon!" if reminders else "Please note the time. We won't send reminders."
         self.say(  # C2.7
-            f"You're all set, {self.name}! ✅\n{self._title(appointment.reason)} with {doctor_name(doctor)}\n{when(start)}\n{place}{directions}\n\n{last}",
+            f"Thanks, {self.name}! We've sent your request to the clinic:\n{self._title(appointment.reason)} with {doctor_name(doctor)}\n"
+            f"{when(start)}\n{place}\n\nWe'll confirm it here soon.",
             appointment=appointment,
         )
-        if start - self.now < datetime.timedelta(hours=48):
-            self.preparation(appointment)
-        self._tell_others(appointment, booking.notify_booking)
 
     def _tell_others(self, appointment: Appointment, notify: Callable, *args) -> None:
         """The doctor, the calendar and the patient's email. The patient has it on WhatsApp already."""
@@ -672,6 +668,21 @@ class Chat:
             Appointment.patient_id.in_(self.patient_ids), Appointment.start_at > self.now, Appointment.status.in_(ACTIVE_APPOINTMENT_STATUSES),
         ).order_by(Appointment.start_at)).unique())
 
+    def _requested(self) -> List[Appointment]:
+        """Of everyone on this number: bookings still waiting for the clinic to approve."""
+        return list(self.db.scalars(select(Appointment).where(
+            Appointment.patient_id.in_(self.patient_ids), Appointment.start_at > self.now, Appointment.status == "requested",
+        ).order_by(Appointment.start_at)).unique())
+
+    def _waiting_note(self) -> str:
+        """One line per pending request, for the list of their appointments."""
+        several = len(self.patients) > 1
+        return "".join(
+            f"Waiting for the clinic to confirm: {f'{first_name(a.patient.full_name)}, ' if several else ''}"
+            f"{self._title(a.reason)} with {doctor_name(a.doctor)}, {when(a.start_at)}\n"
+            for a in self._requested()
+        )
+
     def appointment(self, appointment_id: Optional[str]) -> Optional[Appointment]:
         """Only if it's this number's, still on and still to come."""
         return next((a for a in self._upcoming() if a.id == appointment_id), None) if appointment_id else None
@@ -681,14 +692,17 @@ class Chat:
 
     def my_appointments(self, action: str = "visit") -> None:  # C5.1
         """action: what choosing one does (visit, move or cancel_visit)."""
-        upcoming = self._upcoming()
+        upcoming, waiting = self._upcoming(), self._waiting_note()
         if not upcoming:
             self.clear()
+            if waiting:  # C5.7
+                return self.say(f"{waiting}\nWe'll message you here once it's confirmed.", [Option("book", "Book an appointment"), TALK, BACK])
             return self.say("You don't have any upcoming appointments.", [Option("book", "Book an appointment"), BACK])
-        if len(upcoming) == 1:
+        if len(upcoming) == 1 and not (waiting and action == "visit"):
             return getattr(self, f"on_{action}")(upcoming[0].id)
         several = len(self.patients) > 1
-        self.say("Your upcoming appointments:" if action == "visit" else "Which appointment?", [
+        heading = f"{waiting}\nYour booked appointments:" if waiting else "Your upcoming appointments:"
+        self.say(heading if action == "visit" else "Which appointment?", [
             Option(
                 f"{action}:{a.id}", f"{day_short(a.start_at)}, {clock(a.start_at)}",
                 f"{f'{first_name(a.patient.full_name)}: ' if several else ''}{self._title(a.reason)}, {doctor_name(a.doctor)}",

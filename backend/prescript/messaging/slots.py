@@ -44,7 +44,7 @@ def free_slots(
         return {}
     taken = db.execute(select(Appointment.doctor_id, Appointment.start_at, Appointment.end_at).where(
         Appointment.doctor_id.in_([d.id for d in doctors]),
-        Appointment.status.in_(ACTIVE_APPOINTMENT_STATUSES),
+        Appointment.status.in_((*ACTIVE_APPOINTMENT_STATUSES, "requested")),  # a pending request holds its time
         Appointment.end_at > datetime.datetime.combine(first, datetime.time.min),
         Appointment.start_at < datetime.datetime.combine(last, datetime.time.min),
     )).all()

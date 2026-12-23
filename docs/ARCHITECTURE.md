@@ -109,7 +109,9 @@ sends first) and `messaging/chat.py` (C1–C11, replies within 24 hours); both a
   in the background (`worker.answer`). A chat is locked while one of its messages is handled, also across instances.
 - **The bot** (`chat.py`) moves by buttons and lists: `on_<action>` for a tap, `answer_<step>` for a typed answer.
   `brain.py` uses the LLM only to understand typed text and to answer from the clinic's facts. It never books: the patient
-  confirms a real free slot, checked again under a lock on the doctor. Medical questions, two misunderstandings in a
+  confirms a real free slot, checked again under a lock on the doctor, and that files a request (`status="requested"`,
+  holding the time) for the clinic to accept under Requests. Accepting sends T3; declining tells the patient in the chat
+  (`notices.declined`), or through the general template after 24 hours. Medical questions, two misunderstandings in a
   row and urgent words go to the clinic (`chat.mode = "staff"`), shown as waiting on the Messages page.
 - **Notices** (`notices.py`) return `sent`, `skipped (why)` or `error: why`, shown in the appointment drawer. Only patients with
   consent `granted` get them. A patient's STOP can only be undone by their START. None go out between 11 pm and 8 am.

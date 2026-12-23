@@ -10,7 +10,7 @@ from sqlalchemy import select
 from ..db import open_record, session_scope
 from ..db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Patient, Visit, WhatsAppChat, WhatsAppMessage, now
 from ..pipeline.text import valid_iso_date
-from .line import Line, find_chat, open_line
+from .line import Line, Option, find_chat, open_line
 from .wording import clock, doctor_name, first_name, visit_called, visit_type_for, when, when_from
 
 HOUR = datetime.timedelta(hours=1)
@@ -32,11 +32,17 @@ def _outcome(message: Optional[WhatsAppMessage]) -> str:
     return f"error: {message.error}" if message.status == "failed" else "sent"
 
 
+def answers_request(chat: Optional[WhatsAppChat], appointment: Optional[Appointment], template: Optional[str]) -> bool:
+    """The clinic's answer to a booking the patient asked for in the chat. Someone who chose "Book, no
+    reminders" (replies_only) still gets it: it's a reply to them, not the clinic writing first."""
+    return bool(chat and appointment and chat.consent == "replies_only" and appointment.source == "whatsapp" and template in BOOKED)
+
+
 def _send(line: Line, appointment: Appointment, template: str, values: list, key: Optional[str] = None) -> str:
     chat = _chat(line, appointment.patient)
     if not line.number_of(appointment.patient):
         return "skipped (no contact info)"
-    if not line.may_notify(chat):
+    if not line.may_notify(chat) and not answers_request(chat, appointment, template):
         return NOT_AGREED
     return _outcome(line.notice(chat, template, values, dedupe_key=key, appointment=appointment))
 
@@ -67,6 +73,24 @@ def booked(line: Line, appointment: Appointment) -> str:
     return _send(line, appointment, "appointment_booked", [
         first_name(patient.full_name), visit, doctor, when(appointment.start_at), line.address(), line.clinic.name,
     ], key=key)
+
+
+def declined(line: Line, appointment: Appointment) -> Optional[str]:
+    """The clinic turned down a time the patient asked for in the chat. Said in the chat, with a way to
+    pick another time, while WhatsApp still lets us write freely (24 hours). None: the general message has to do."""
+    chat = _chat(line, appointment.patient)
+    if appointment.source != "whatsapp" or not chat or chat.consent in ("stopped", "declined") or not line.window_open(chat):
+        return None
+    because = f" ({appointment.cancel_reason.strip().rstrip('.')})" if (appointment.cancel_reason or "").strip() else ""
+    message = line.reply(  # C2.9
+        chat,
+        f"Sorry, {first_name(appointment.patient.full_name)}, the clinic can't see you on {when(appointment.start_at)} as you asked{because}. "
+        "Would you like to pick another time?",
+        [Option("book", "Pick another time"), Option("talk_to_clinic", "Talk to the clinic")],
+        sender="clinic", appointment=appointment,
+    )
+    line.db.commit()
+    return f"error: {message.error}" if message.status == "failed" else "sent"
 
 
 def cancelled(line: Line, appointment: Appointment) -> str:
@@ -100,9 +124,11 @@ def completed(line: Line, appointment: Appointment) -> Optional[str]:
 def still_true(line: Line, message: WhatsAppMessage) -> bool:
     """Whether a message that waited (overnight, or for its day) should still go."""
     chat = line.db.get(WhatsAppChat, message.chat_id)
-    if chat.consent in ("stopped", "declined") or (message.template != "clinic_replied" and chat.consent != "granted"):
-        return False
     appointment = message.appointment_id and line.db.get(Appointment, message.appointment_id)
+    if chat.consent in ("stopped", "declined") or (
+        message.template != "clinic_replied" and chat.consent != "granted" and not answers_request(chat, appointment, message.template)
+    ):
+        return False
     if not appointment or message.template in ("care_instructions_ready", "aftercare_checkin"):
         return True
     if message.template == "appointment_cancelled_by_clinic":

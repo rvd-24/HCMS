@@ -147,7 +147,7 @@ List: Book an appointment · My appointments · Timings & location · Talk to th
 
 ## Stage 2: Booking
 
-Booking in the chat is confirmed straight away. No doctor approval is needed.
+Booking in the chat sends a request: the clinic accepts or declines it from Requests on the Schedule (C2.7, C2.9).
 
 **C2.1 · Reason for visit** (returning patients)
 > What's the visit for?
@@ -188,19 +188,26 @@ List: up to 9 free times · Another day
 
 *Next:* **Confirm** → C2.7. **Change** → back to C2.3.
 
-**C2.7 · Booked**
-> You're all set, {first name}! ✅\
+**C2.7 · Request sent**
+> Thanks, {first name}! We've sent your request to the clinic:\
 > {visit} with {doctor}\
 > {day, date and time}\
 > Dr. Rajeev Dental Clinic, [clinic address]\
 > \
-> We'll send you a friendly reminder the day before. See you soon!
+> We'll confirm it here soon.
 
-Followed by the clinic's location pin.
+The visit waits under Requests on the Schedule, and its time isn't offered to anyone else meanwhile. When the clinic
+accepts it, the patient gets template T3 (Appointment booked), also if they chose "Book, no reminders". When the clinic
+declines it, C2.9 follows.
 
-*If the patient chose "Book, no reminders":* the last line becomes "Please note the time. We won't send reminders."
+**C2.9 · Request declined**
+*When:* the clinic declines a request made in the chat, within 24 hours of the patient's last message. Later, the clinic's
+general message template says the same.
+> Sorry, {first name}, the clinic can't see you on {day, date and time} as you asked ({reason, if given}). Would you like to pick another time?
 
-*If the procedure needs preparation and is less than 48 hours away,* the preparation steps (C3.1) follow straight after.
+[Pick another time] [Talk to the clinic]
+
+*Next:* **Pick another time** → Stage 2 again. **Talk to the clinic** → C10.1.
 
 **C2.8 · Time no longer free**
 *When:* the time was taken in the meantime. Times aren't held while a patient is choosing.
@@ -260,6 +267,16 @@ The patient can start this in three ways: a Reschedule or Cancel button on any c
 List: each upcoming visit, for example "Thu 5 Nov, 4:30 pm", with "Consultation, Dr. Rajeev Kumar" on the second line
 
 *Next:* C5.2. If there's only one, C5.2 is shown directly.
+
+Requests the clinic hasn't answered yet come first, one line each: "Waiting for the clinic to confirm: {visit} with
+{doctor}, {day, date and time}". With nothing booked yet:
+
+**C5.7 · Only requests waiting**
+> Waiting for the clinic to confirm: {visit} with {doctor}, {day, date and time}\
+> \
+> We'll message you here once it's confirmed.
+
+[Book an appointment] [Talk to the clinic] [Back to menu]
 
 **C5.2 · One appointment**
 > {visit} with {doctor}\
