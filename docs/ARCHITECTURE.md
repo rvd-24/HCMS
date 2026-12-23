@@ -15,6 +15,7 @@ backend/prescript/
     dispatch.py        the single exit point for messages — email on/off + redirect live here
   db/                SQLAlchemy models (SQLite by default; PRESCRIPT_DATABASE_URL for Postgres/Supabase —
                        init_db also enables RLS on every table so Supabase's REST API can't read them)
+  messaging/         WhatsApp with patients: templates, reminders, the bot, the inbox (see below)
   services/          use-cases joining DB + pipeline: documents, appointments, pharmacy, matching
   api/               FastAPI: deps.py (auth + role scoping), schemas, serializers, routes/
   cli.py, seed.py    `prescript …` commands, setup/import/demo data
@@ -92,11 +93,30 @@ Gmail, Google Calendar and WhatsApp are connected per clinic under Clinic Profil
 table `clinic_connections`). Google: a popup gives a one-time code, swapped for a refresh token. WhatsApp: the
 clinic picks Twilio (Account SID, Auth Token, sender number; the default, since Meta declines many Indian cards) or
 Meta's Cloud API (account ID, phone number ID, system user token). Both implement `integrations/whatsapp.py`.
-Connecting submits the one template that notifications use. It has no buttons until the bot exists to answer taps.
+Connecting submits the one general template. Once patient messaging is on, patients get its own templates instead (next section).
 WhatsApp text to patients never holds a diagnosis or medicine (`short` in `send_to_recipient`). Tokens are encrypted with a key derived from
 `PRESCRIPT_JWT_SECRET`, so changing that secret disconnects every clinic. `accounts_for(db)` gives the session
 clinic's accounts, and everything in `integrations/` that sends takes them as an argument: there is no shared
 fallback. Outlook, Slack, Teams and SMS are paused (`integrations/dispatch.py`) because they were shared.
+
+## Patient messaging (WhatsApp)
+
+Package `messaging/`, Twilio only. Turned on per clinic under Clinic Profile > Patient messaging, from the live `https`
+app: its address becomes the number's webhook. The wording lives in `messaging/templates.json` (T1–T15, what the clinic
+sends first) and `messaging/chat.py` (C1–C11, replies within 24 hours); both are explained in `docs/whatsapp/`.
+
+- **Incoming:** `POST /api/webhooks/whatsapp/{connection_id}` checks Twilio's signature, stores the message and answers
+  in the background (`worker.answer`). A chat is locked while one of its messages is handled, also across instances.
+- **The bot** (`chat.py`) moves by buttons and lists: `on_<action>` for a tap, `answer_<step>` for a typed answer.
+  `brain.py` uses the LLM only to understand typed text and to answer from the clinic's facts. It never books: the patient
+  confirms a real free slot, checked again under a lock on the doctor. Medical questions, two misunderstandings in a
+  row and urgent words go to the clinic (`chat.mode = "staff"`), shown as waiting on the Messages page.
+- **Notices** (`notices.py`) return `sent`, `skipped (why)` or `error: why`, shown in the appointment drawer. Only patients with
+  consent `granted` get them. A patient's STOP can only be undone by their START. None go out between 11 pm and 8 am.
+- **Reminders:** a thread in each instance looks every 3 minutes (`worker.tick`). Every message claims a unique
+  `dedupe_key` first, so several instances never send one twice. On by default only on Cloud Run; `PRESCRIPT_REMINDERS_ENABLED`
+  overrides that. It needs a CPU that stays on between requests.
+- **Staff replies** after 24 hours are held: template T15 tells the patient, and the text goes out once they tap.
 
 ## Adding a feature
 

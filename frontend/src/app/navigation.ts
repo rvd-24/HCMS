@@ -1,6 +1,6 @@
 // Single source for the side panel and for the admin pages linked from Settings.
 // To add a screen: add a route in App.tsx and an entry here.
-import { CalendarDays, FileScan, History, LayoutDashboard, ShieldCheck, Stethoscope, Users, type LucideIcon } from "lucide-react";
+import { CalendarDays, FileScan, History, LayoutDashboard, MessageCircle, ShieldCheck, Stethoscope, Users, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   to: string;
@@ -11,6 +11,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { to: "/appointments", label: "Schedule", icon: CalendarDays },
   { to: "/patients", label: "Patients", icon: Users },
+  { to: "/messages", label: "Messages", icon: MessageCircle },
   { to: "/prescriptions", label: "Prescriptions", icon: FileScan },
 ];
 

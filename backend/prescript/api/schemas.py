@@ -97,6 +97,7 @@ class PatientIn(ContactFields):
     sex: Optional[str] = None
     address: Optional[str] = None
     notes: Optional[str] = None
+    whatsapp_consent: Optional[bool] = None  # agreed to WhatsApp updates; None leaves it as it is
 
 
 class PatientPatch(ContactFields):
@@ -106,6 +107,7 @@ class PatientPatch(ContactFields):
     sex: Optional[str] = None
     address: Optional[str] = None
     notes: Optional[str] = None
+    whatsapp_consent: Optional[bool] = None
 
 
 class DoctorIn(ContactFields):

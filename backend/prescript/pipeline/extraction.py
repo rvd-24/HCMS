@@ -54,7 +54,7 @@ class ExtractionNotConfigured(RuntimeError):
     pass
 
 
-def get_llm():
+def get_llm(**options):
     settings = get_settings()
     if not settings.llm_configured:
         raise ExtractionNotConfigured(
@@ -63,7 +63,7 @@ def get_llm():
     if settings.llm_provider == "openai":
         from langchain_openai import ChatOpenAI
 
-        return ChatOpenAI(model=settings.openai_model, api_key=settings.openai_api_key)
+        return ChatOpenAI(model=settings.openai_model, api_key=settings.openai_api_key, **options)
     from langchain_openai import AzureChatOpenAI
 
     return AzureChatOpenAI(
@@ -71,6 +71,7 @@ def get_llm():
         azure_deployment=settings.azure_openai_deployment,
         api_version=settings.azure_openai_api_version,
         api_key=settings.azure_openai_key,
+        **options,
     )
 
 

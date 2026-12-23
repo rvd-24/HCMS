@@ -1,6 +1,6 @@
 import { CalendarPlus, ChevronRight, FileScan, FileText, HeartPulse, Pencil, Pill, Stethoscope } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuickActions } from "@/app/QuickActions";
 import { AppointmentBadge, AuthImage, MedicationChips } from "@/components/domain";
 import { Avatar, Button, Card, CardHeader, EmptyState, Notice, PageLoader, Tabs } from "@/components/ui/primitives";
@@ -33,6 +33,7 @@ const SEX: Record<string, string> = { M: "Male", F: "Female" };
 
 export function PatientDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user, isAdmin } = useAuth();
   const { openBooking, openUpload } = useQuickActions();
   const { data: patient, isLoading, error } = usePatient(id);
@@ -295,7 +296,7 @@ export function PatientDetailPage() {
         </div>
       </Card>
 
-      {editing && <PatientFormModal patient={patient} onClose={() => setEditing(false)} />}
+      {editing && <PatientFormModal patient={patient} onClose={() => setEditing(false)} onDeleted={() => navigate("/patients", { replace: true })} />}
       {selected && <AppointmentDrawer appointmentId={selected.id} initial={selected} onClose={() => setSelected(null)} />}
       {lightbox && <Lightbox doc={lightbox} onClose={() => setLightbox(null)} />}
     </div>

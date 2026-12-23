@@ -58,12 +58,17 @@ export interface PatientBrief {
   full_name: string;
 }
 
+/** "replies_only": answer them, but don't message first. "stopped" is the patient's own STOP. */
+export type Consent = "unknown" | "granted" | "replies_only" | "declined" | "stopped";
+
 export interface Patient extends PatientBrief, Contact {
   date_of_birth: string | null;
   sex: string | null;
   address: string | null;
   notes: string | null;
   created_at: string;
+  /** Null without a WhatsApp number. Only on a single patient, not in lists. */
+  whatsapp_consent?: Consent | null;
   visit_count?: number;
   last_visit_date?: string | null;
   next_appointment?: Appointment | null;
@@ -82,7 +87,7 @@ export interface Appointment {
   status: AppointmentStatus;
   /** In appointment lists: a consultation with none before it on the patient's record. */
   first_consultation?: boolean;
-  source: "manual" | "prescription";
+  source: "manual" | "prescription" | "whatsapp";
   origin_visit_id: string | null;
   calendar_event_link: string | null;
   notification_results: Record<string, unknown> | null;
@@ -257,6 +262,81 @@ export interface WhatsAppTemplate {
   buttons: string[];
   /** The one Prescript sends. */
   used: boolean;
+}
+
+export interface Chat {
+  id: string;
+  number: string;
+  profile_name: string | null;
+  /** Who the conversation is about now, when that's known. */
+  patient: PatientBrief | null;
+  /** Everyone on record with this number. */
+  patients: PatientBrief[];
+  consent: Consent;
+  /** Who answers: the assistant, or the clinic's team. */
+  mode: "bot" | "staff";
+  unread: number;
+  /** Set while the patient waits for someone at the clinic. */
+  waiting_since: string | null;
+  last_message_at: string | null;
+  last_text: string | null;
+  /** The patient wrote in the last 24 hours, so WhatsApp lets the clinic write freely. */
+  open: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  /** "clinic" is an automatic notice, such as a reminder. */
+  sender: "patient" | "bot" | "staff" | "clinic";
+  author: string | null;
+  body: string;
+  options: string[];
+  status: "received" | "handled" | "held" | "queued" | "sending" | "sent" | "delivered" | "read" | "failed";
+  error: string | null;
+  created_at: string;
+}
+
+export interface ChatDetail extends Chat {
+  messages: ChatMessage[];
+}
+
+export interface OpenSession {
+  label: string;
+  start: string;
+  end: string;
+}
+
+export interface VisitType {
+  name: string;
+  called: string;
+  prep_line: string;
+  prep_steps: string;
+  aftercare: string;
+  checkin: boolean;
+}
+
+export interface MessagingConfig {
+  auto_reply: boolean;
+  ai: boolean;
+  phone: string;
+  address: string;
+  maps_url: string;
+  privacy_url: string;
+  /** Monday is 0. */
+  open_days: number[];
+  sessions: OpenSession[];
+  visit_types: VisitType[];
+  choose_doctor: boolean;
+  /** No doctor_id: the whole clinic. */
+  time_off: { doctor_id: string | null; start: string; end: string }[];
+  facts: string;
+}
+
+export interface MessagingSetup {
+  on: boolean;
+  config: MessagingConfig;
+  /** Empty until messaging is first turned on. */
+  templates: { name: string; title: string; status: string }[];
 }
 
 export interface SystemStatus {

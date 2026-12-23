@@ -61,6 +61,12 @@ class Settings:
     email_enabled: bool = field(default_factory=lambda: os.environ.get("PRESCRIPT_EMAIL_ENABLED", "false").strip().lower() in ("1", "true", "yes"))
     email_redirect: str = field(default_factory=lambda: os.environ.get("PRESCRIPT_EMAIL_REDIRECT", "").strip())
 
+    # Sends WhatsApp reminders when they fall due (messaging/worker.py). On by default only on Cloud
+    # Run (which sets K_SERVICE): a laptop using the live database must not message real patients.
+    reminders_enabled: bool = field(
+        default_factory=lambda: os.environ.get("PRESCRIPT_REMINDERS_ENABLED", "true" if os.environ.get("K_SERVICE") else "false").strip().lower() in ("1", "true", "yes")
+    )
+
     # Plain OpenAI takes precedence over Azure when OPENAI_API_KEY is set.
     openai_api_key: str = field(default_factory=lambda: os.environ.get("OPENAI_API_KEY", "").strip())
     openai_model: str = field(default_factory=lambda: os.environ.get("OPENAI_MODEL", "gpt-5.4"))

@@ -1,4 +1,5 @@
 """Booking, status changes and notifications for appointments."""
+import dataclasses
 import datetime
 import traceback
 from typing import Optional
@@ -8,7 +9,10 @@ from sqlalchemy.orm import Session
 
 from ..db import open_record, session_scope
 from ..db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Doctor, Patient, User, Visit, now
+from ..integrations.base import Recipient
 from ..integrations.dispatch import send_to_recipient
+from ..messaging import notices
+from ..messaging.line import Line, find_chat, open_line
 from ..pipeline.extraction import NextVisit
 from ..pipeline.notify import notify_follow_up
 from .clinic import current_clinic
@@ -111,7 +115,7 @@ def approve(
 STATUS_TIMESTAMPS = {"checked_in": "checked_in_at", "completed": "completed_at"}
 
 
-def set_status(db: Session, appointment: Appointment, status: str, actor: User, reason: Optional[str] = None) -> Appointment:
+def set_status(db: Session, appointment: Appointment, status: str, actor: Optional[User], reason: Optional[str] = None) -> Appointment:
     appointment.status = status
     stamp = STATUS_TIMESTAMPS.get(status)
     if stamp and not getattr(appointment, stamp):
@@ -136,9 +140,15 @@ def _latest_context_visit(db: Session, appointment: Appointment, history: list) 
     return own[-1] if own else history[-1]
 
 
-def notify_booking(appointment_id: str) -> None:
+def _without_whatsapp(recipient: Recipient) -> Recipient:
+    return dataclasses.replace(recipient, whatsapp_number=None)
+
+
+def notify_booking(appointment_id: str, patient_whatsapp: bool = True) -> None:
     """Background job: calendar invite + multi-channel notification with the
-    full treatment history PDF, exactly as the CLI scheduler did."""
+    full treatment history PDF, exactly as the CLI scheduler did. With patient messaging on,
+    the patient gets its WhatsApp template instead of the general one. patient_whatsapp=False:
+    they booked in the chat and know."""
     with session_scope() as db:
         appointment = open_record(db, Appointment, appointment_id)
         if not appointment:
@@ -150,6 +160,8 @@ def notify_booking(appointment_id: str) -> None:
             if origin:
                 history.append(origin)
         latest = _latest_context_visit(db, appointment, history)
+        line = open_line(db)
+        recipient = patient_recipient(patient)
 
         next_visit = NextVisit(
             date=appointment.start_at.date().isoformat(),
@@ -165,7 +177,7 @@ def notify_booking(appointment_id: str) -> None:
                 appointment.start_at,
                 appointment.end_at,
                 [visit_to_dict(v) for v in history],
-                patient_recipient(patient),
+                _without_whatsapp(recipient) if line or not patient_whatsapp else recipient,
                 [doctor_recipient(doctor)] if doctor else [],
                 exclude_visit_id=latest.id if latest else None,
                 timezone=current_clinic(db).timezone,
@@ -173,14 +185,51 @@ def notify_booking(appointment_id: str) -> None:
         except Exception as error:
             traceback.print_exc()
             results = {"error": f"{type(error).__name__}: {error}"}
+        if line:
+            results.setdefault("patient", {})["whatsapp"] = notices.booked(line, appointment) if patient_whatsapp else "sent"
 
         appointment.notification_results = results
         appointment.calendar_event_link = results.get("event_link")
         appointment.notified_at = now()
 
 
-def notify_change(appointment_id: str, kind: str) -> None:
-    """Short text notice for reschedules, cancellations and declined requests."""
+def _patient_notice(line: Line, appointment: Appointment, kind: str) -> Optional[str]:
+    """The WhatsApp template for a change, or None when the general one has to do."""
+    if kind == "cancelled":
+        return notices.cancelled(line, appointment)
+    if kind == "rescheduled":
+        return notices.booked(line, appointment)
+    agreed = line.may_notify(find_chat(line.db, line.number_of(appointment.patient)))
+    return None if agreed else notices.NOT_AGREED
+
+
+def notify_visit(appointment_id: str, event: str) -> None:
+    """Background job: what a patient gets on WhatsApp when they missed a visit, or after it."""
+    with session_scope() as db:
+        appointment = open_record(db, Appointment, appointment_id)
+        line = appointment and open_line(db)
+        if not line:
+            return
+        result = {"missed": notices.missed, "completed": notices.completed}[event](line, appointment)
+        if result:
+            _note_result(appointment, event, result)
+
+
+def _note_result(appointment: Appointment, event: str, whatsapp: str) -> None:
+    appointment.notification_results = {**(appointment.notification_results or {}), event: {"patient": {"whatsapp": whatsapp}}}
+
+
+def ask_new_time(line: Line, appointment: Appointment, actor: User) -> str:
+    """Asks the patient to pick another time in the chat. The visit stays booked until they do."""
+    result = notices.ask_new_time(line, appointment)
+    _note_result(appointment, notices.NEW_TIME_KEY, result)
+    audit(line.db, actor, "appointment.new_time_asked", "appointment", appointment.id, result)
+    return result
+
+
+def notify_change(appointment_id: str, kind: str, patient_whatsapp: bool = True) -> None:
+    """Short text notice for reschedules, cancellations and declined requests. patient_whatsapp=False:
+    the patient made the change in the chat."""
     with session_scope() as db:
         appointment = open_record(db, Appointment, appointment_id)
         if not appointment:
@@ -207,8 +256,12 @@ def notify_change(appointment_id: str, kind: str) -> None:
                 f"The appointment for {patient.full_name} with {doctor_name} has moved to {when}.\n"
                 f"Location: {appointment.location or 'TBD'}"
             )
-        accounts = accounts_for(db)
-        results = {"patient": send_to_recipient(accounts, patient_recipient(patient), subject, text)}
+        accounts, line = accounts_for(db), open_line(db)
+        recipient = patient_recipient(patient)
+        template_result = "sent" if not patient_whatsapp else _patient_notice(line, appointment, kind) if line else None
+        results = {"patient": send_to_recipient(accounts, _without_whatsapp(recipient) if template_result else recipient, subject, text)}
+        if template_result:
+            results["patient"]["whatsapp"] = template_result
         if doctor:
             results["doctor"] = send_to_recipient(accounts, doctor_recipient(doctor), subject, text)
         appointment.notification_results = {**(appointment.notification_results or {}), kind: results}

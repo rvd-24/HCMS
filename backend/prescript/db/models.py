@@ -205,7 +205,7 @@ class Appointment(ClinicOwned, Base):
     reason: Mapped[Optional[str]] = mapped_column(String(500))
     location: Mapped[Optional[str]] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(30), default="scheduled")
-    source: Mapped[str] = mapped_column(String(30), default="manual")  # manual | prescription
+    source: Mapped[str] = mapped_column(String(30), default="manual")  # manual | prescription | whatsapp
     origin_visit_id: Mapped[Optional[str]] = mapped_column(ForeignKey("visits.id"))
     calendar_event_link: Mapped[Optional[str]] = mapped_column(String(1000))
     notification_results: Mapped[Optional[dict]] = mapped_column(JSON)
@@ -250,6 +250,77 @@ class PharmacyRequest(ClinicOwned, Base):
     results: Mapped[Optional[dict]] = mapped_column(JSON)
     requested_by: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
+
+
+class WhatsAppSettings(ClinicOwned, Base):
+    """How a clinic's WhatsApp messaging works (messaging/settings.py)."""
+    __tablename__ = "whatsapp_settings"
+    __table_args__ = (UniqueConstraint("clinic_id", name="uq_whatsapp_settings_clinic"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    config: Mapped[dict] = mapped_column(JSON, default=dict)  # MessagingConfig
+    # What Twilio holds for the connected account: {name: {sid, status}} and {shape: sid}.
+    templates: Mapped[dict] = mapped_column(JSON, default=dict)
+    contents: Mapped[dict] = mapped_column(JSON, default=dict)
+    synced_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+
+
+# unknown: never asked. replies_only: may be answered, never messaged first. stopped: sent STOP,
+# which only the patient can undo.
+CONSENTS = ("unknown", "granted", "replies_only", "declined", "stopped")
+
+
+class WhatsAppChat(ClinicOwned, Base):
+    """One WhatsApp number talking to the clinic. A family can share it, so it isn't tied to one patient."""
+    __tablename__ = "whatsapp_chats"
+    __table_args__ = (UniqueConstraint("clinic_id", "number", name="uq_whatsapp_chats_number"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    number: Mapped[str] = mapped_column(String(20))  # digits with the country code
+    profile_name: Mapped[Optional[str]] = mapped_column(String(200))
+    patient_id: Mapped[Optional[str]] = mapped_column(ForeignKey("patients.id"))  # who the chat is about now
+    consent: Mapped[str] = mapped_column(String(20), default="unknown")
+    consent_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    mode: Mapped[str] = mapped_column(String(10), default="bot")  # bot | staff: who answers
+    state: Mapped[dict] = mapped_column(JSON, default=dict)  # where the bot's conversation is (messaging/chat.py)
+    unread: Mapped[int] = mapped_column(Integer, default=0)
+    waiting_since: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)  # needs the clinic's answer
+    last_inbound_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    last_message_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime, index=True)
+    last_text: Mapped[Optional[str]] = mapped_column(String(200))
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
+
+    patient: Mapped[Optional[Patient]] = relationship(lazy="joined")
+
+
+class WhatsAppMessage(ClinicOwned, Base):
+    __tablename__ = "whatsapp_messages"
+    __table_args__ = (
+        UniqueConstraint("clinic_id", "provider_sid", name="uq_whatsapp_messages_sid"),
+        UniqueConstraint("clinic_id", "dedupe_key", name="uq_whatsapp_messages_dedupe"),
+    )
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("whatsapp_chats.id"), index=True)
+    sender: Mapped[str] = mapped_column(String(10))  # patient | bot | staff | clinic (an automatic notice)
+    body: Mapped[str] = mapped_column(Text)
+    options: Mapped[List[dict]] = mapped_column(JSON, default=list)  # buttons or list rows offered: id, title
+    choice: Mapped[Optional[str]] = mapped_column(String(300))  # id of the button or row the patient tapped
+    reply_to_sid: Mapped[Optional[str]] = mapped_column(String(64))
+    template: Mapped[Optional[str]] = mapped_column(String(100))
+    values: Mapped[List[str]] = mapped_column(JSON, default=list)  # the template's variables
+    # In: received -> handled. Out: queued | held (until the patient writes) -> sending -> sent ->
+    # delivered -> read, or failed | dropped (no longer true by the time it could go).
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    error: Mapped[Optional[str]] = mapped_column(String(500))
+    send_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+    provider_sid: Mapped[Optional[str]] = mapped_column(String(64))
+    # A notice that must go once (reminder of this visit at this time, ...) claims its key here, so
+    # several app instances can look for due reminders without sending any twice.
+    dedupe_key: Mapped[Optional[str]] = mapped_column(String(150))
+    appointment_id: Mapped[Optional[str]] = mapped_column(ForeignKey("appointments.id"), index=True)
+    user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id"))  # the staff member who wrote it
+    # With microseconds, unlike now(): several messages go out in one second and have to stay in order.
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=datetime.datetime.now, index=True)
+
+    user: Mapped[Optional[User]] = relationship(lazy="joined")
 
 
 class AuditEvent(ClinicOwned, Base):

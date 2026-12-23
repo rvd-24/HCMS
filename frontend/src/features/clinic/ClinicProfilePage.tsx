@@ -15,6 +15,7 @@ import { doctorName } from "@/lib/format";
 import { useDoctors, useSaveClinic, useSetMyStatus, useSystemStatus } from "@/lib/queries";
 import type { Doctor, DoctorStatus, SystemStatus } from "@/lib/types";
 import { ConnectionsCard } from "./ConnectionsCard";
+import { MessagingCard } from "./MessagingCard";
 import { slotOptions, timezoneOptions } from "./options";
 
 /* ---------- Clinic details ---------- */
@@ -196,6 +197,8 @@ export function ClinicProfilePage() {
           </Card>
 
           <ConnectionsCard data={data} />
+
+          <MessagingCard data={data} />
         </div>
       )}
       {editingClinic && data && <ClinicFormModal clinic={data} onClose={() => setEditingClinic(false)} />}

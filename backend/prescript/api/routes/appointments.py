@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session, aliased
 
 from ...db import get_db
 from ...db.models import Appointment, Doctor, User, Visit
+from ...messaging.line import open_line
 from ...services import appointments as svc
+from ...services.clinic import clinic_now
 from ..deps import current_user, doctor_scope, get_accessible_patient
 from ..schemas import AppointmentApproveIn, AppointmentDeclineIn, AppointmentIn, AppointmentPatch, AppointmentStatusIn
 from ..serializers import appointment_out
@@ -169,8 +171,25 @@ def change_status(
     appointment = _get_scoped(db, appointment_id, user)
     svc.set_status(db, appointment, body.status, user, body.reason)
     db.commit()
-    if body.status == "cancelled" and body.notify:
-        background.add_task(svc.notify_change, appointment.id, "cancelled")
+    if body.notify:
+        if body.status == "cancelled":
+            background.add_task(svc.notify_change, appointment.id, "cancelled")
+        elif body.status in ("no_show", "completed"):
+            background.add_task(svc.notify_visit, appointment.id, "missed" if body.status == "no_show" else "completed")
+    return appointment_out(appointment)
+
+
+@router.post("/{appointment_id}/ask-new-time")
+def ask_new_time(appointment_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The doctor can't make it: ask the patient on WhatsApp to pick another time."""
+    appointment = _get_scoped(db, appointment_id, user)
+    if appointment.status not in ("scheduled", "confirmed") or appointment.start_at <= clinic_now(db):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Only an upcoming appointment can be moved")
+    line = open_line(db)
+    if not line:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Patient messaging is off. Turn it on under Clinic Profile.")
+    svc.ask_new_time(line, appointment, user)
+    db.commit()
     return appointment_out(appointment)
 
 

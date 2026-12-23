@@ -7,10 +7,14 @@ import type {
   Appointment,
   AppointmentStatus,
   AuditEvent,
+  Chat,
+  ChatDetail,
   Doctor,
   DoctorDashboard,
   DoctorStatus,
   DocumentRecord,
+  MessagingConfig,
+  MessagingSetup,
   Patient,
   PharmacyRequest,
   Scan,
@@ -32,6 +36,7 @@ export const keys = {
   users: ["users"] as const,
   audit: ["audit"] as const,
   system: ["system"] as const,
+  messaging: ["messaging"] as const,
 };
 
 function useInvalidate() {
@@ -117,6 +122,15 @@ export function useDeclineRequest() {
 export const useResendNotification = () =>
   useMutation({ mutationFn: (id: string) => api.post(`/appointments/${id}/notify`) });
 
+/** Asks the patient on WhatsApp to pick another time. */
+export function useAskNewTime() {
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => api.post<Appointment>(`/appointments/${id}/ask-new-time`),
+    onSuccess: () => inv(keys.appointments, keys.messaging),
+  });
+}
+
 // Patients
 export const usePatients = (q: string, limit = 50, offset = 0) =>
   useQuery({
@@ -140,6 +154,18 @@ export function useSavePatient() {
     mutationFn: ({ id, ...body }: { id?: string } & Record<string, unknown>) =>
       id ? api.patch<Patient>(`/patients/${id}`, body) : api.post<Patient>("/patients", body),
     onSuccess: () => inv(keys.patients, keys.dashboard),
+  });
+}
+/** Deletes the patient with their visits, appointments, uploads and scans. */
+export function useDeletePatient() {
+  const qc = useQueryClient();
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/patients/${id}`),
+    onSuccess: (_, id) => {
+      qc.removeQueries({ queryKey: [...keys.patients, id] }); // refetching it would only 404
+      inv(keys.patients, keys.appointments, keys.visits, keys.scans, keys.documents, keys.dashboard, keys.messaging);
+    },
   });
 }
 
@@ -307,6 +333,37 @@ export function useConnections() {
     connectWhatsApp: useMutation({ mutationFn: (body: WhatsAppForm) => api.post("/connections/whatsapp", { ...body }), onSuccess }),
     checkWhatsApp: useMutation({ mutationFn: () => api.post("/connections/whatsapp/check"), onSuccess }),
     disconnect: useMutation({ mutationFn: (provider: "google" | "whatsapp") => api.delete(`/connections/${provider}`), onSuccess }),
+  };
+}
+// WhatsApp conversations and their settings
+export const useMessagingSummary = () =>
+  useQuery({ queryKey: [...keys.messaging, "summary"], queryFn: () => api.get<{ on: boolean; unread: number }>("/messaging/summary"), refetchInterval: 30_000 });
+export const useChats = () =>
+  useQuery({ queryKey: [...keys.messaging, "chats"], queryFn: () => api.get<Chat[]>("/messaging/chats"), refetchInterval: 15_000 });
+export const useChat = (id: string | undefined) =>
+  useQuery({ queryKey: [...keys.messaging, "chat", id], queryFn: () => api.get<ChatDetail>(`/messaging/chats/${id}`), enabled: !!id, refetchInterval: 6_000 });
+export function useChatActions(id: string) {
+  const inv = useInvalidate();
+  const onSuccess = () => inv(keys.messaging);
+  return {
+    read: useMutation({ mutationFn: () => api.post(`/messaging/chats/${id}/read`), onSuccess }),
+    setMode: useMutation({ mutationFn: (mode: Chat["mode"]) => api.patch<Chat>(`/messaging/chats/${id}`, { mode }), onSuccess }),
+    reply: useMutation({ mutationFn: (text: string) => api.post<{ result: string }>(`/messaging/chats/${id}/messages`, { text }), onSuccess }),
+  };
+}
+export const useMessagingSetup = () =>
+  useQuery({ queryKey: [...keys.messaging, "setup"], queryFn: () => api.get<MessagingSetup>("/messaging/setup") });
+export function useMessagingActions() {
+  const inv = useInvalidate();
+  const onSuccess = () => inv(keys.messaging, keys.audit);
+  return {
+    save: useMutation({ mutationFn: (config: MessagingConfig) => api.put<MessagingSetup>("/messaging/setup", { ...config }), onSuccess }),
+    turnOn: useMutation({
+      mutationFn: (replace: boolean) => api.post<{ on: boolean; used_by: string | null; problems: string[] }>("/messaging/turn-on", { replace }),
+      onSuccess,
+    }),
+    turnOff: useMutation({ mutationFn: () => api.post("/messaging/turn-off"), onSuccess }),
+    submitTemplates: useMutation({ mutationFn: () => api.post<{ problems: string[] }>("/messaging/templates"), onSuccess }),
   };
 }
 export const useSystemStatus = () =>

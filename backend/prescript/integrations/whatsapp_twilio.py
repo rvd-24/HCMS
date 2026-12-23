@@ -1,13 +1,17 @@
 """WhatsApp through the clinic's Twilio account. Twilio's bill includes Meta's fees."""
+import base64
+import hashlib
+import hmac
 import json
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 import requests
 
 from .whatsapp import TEMPLATE_BODY, TEMPLATE_LANGUAGE, TEMPLATE_NAME, TEMPLATE_SAMPLES, WhatsAppAccount, WhatsAppError, digits, fill
 
 CONTENT = "https://content.twilio.com/v1"
+SENDERS = "https://messaging.twilio.com/v2/Channels/Senders"
 NOT_SENT = ("", "unsubmitted")
 
 
@@ -17,6 +21,7 @@ class TwilioAccount(WhatsAppAccount):
     number: str  # +<country code><number>
     token: str = field(repr=False)
     template_sid: Optional[str] = None
+    template_approved: bool = False  # when last checked
 
     def ids(self) -> dict:
         return {"account_sid": self.account_sid, "sender": self.number}
@@ -36,11 +41,15 @@ class TwilioAccount(WhatsAppAccount):
             raise WhatsAppError("Twilio didn't accept the Account SID and Auth Token. Check both and connect again.")
         raise WhatsAppError(f"Twilio says: {body.get('message') or f'error {response.status_code}'}")
 
-    def describe(self) -> dict:
-        senders = self._call("GET", "https://messaging.twilio.com/v2/Channels/Senders", params={"Channel": "whatsapp", "PageSize": 100}).get("senders", [])
+    def _sender(self) -> dict:
+        senders = self._call("GET", SENDERS, params={"Channel": "whatsapp", "PageSize": 100}).get("senders", [])
         sender = next((s for s in senders if digits(s.get("sender_id") or "") == digits(self.number)), None)
         if not sender:
             raise WhatsAppError("That number isn't a WhatsApp sender in this Twilio account. The sandbox number can't be used.")
+        return sender
+
+    def describe(self) -> dict:
+        sender = self._sender()
         status = sender.get("status") or ""
         return {
             "number": self.number,
@@ -99,9 +108,58 @@ class TwilioAccount(WhatsAppAccount):
     def send(self, to: str, values: List[str]) -> None:
         if not self.template_sid:
             raise WhatsAppError("The message template hasn't been submitted yet.")
-        self._call("POST", f"https://api.twilio.com/2010-04-01/Accounts/{self.account_sid}/Messages.json", data={
-            "From": f"whatsapp:+{digits(self.number)}",
-            "To": f"whatsapp:+{digits(to)}",
-            "ContentSid": self.template_sid,
-            "ContentVariables": json.dumps({str(i): value for i, value in enumerate(values, start=1)}),
-        })
+        # Twilio takes an unapproved template without complaint and only fails later, when nobody sees it (63016).
+        if not self.template_approved and not any(c["sid"] == self.template_sid and c["status"] == "APPROVED" for c in self.contents()):
+            raise WhatsAppError("WhatsApp hasn't approved the booking message yet, so it wasn't sent. Its status is under Clinic Profile.")
+        self.send_content(to, self.template_sid, values)
+
+    # Below: what patient messaging needs (prescript/messaging), only available through Twilio.
+
+    def _message(self, to: str, status_url: Optional[str], **fields: str) -> str:
+        if status_url:
+            fields["StatusCallback"] = status_url
+        return self._call("POST", f"https://api.twilio.com/2010-04-01/Accounts/{self.account_sid}/Messages.json", data={
+            "From": f"whatsapp:+{digits(self.number)}", "To": f"whatsapp:+{digits(to)}", **fields,
+        })["sid"]
+
+    def send_content(self, to: str, content_sid: str, values: List[str], status_url: Optional[str] = None) -> str:
+        variables = json.dumps({str(i): value for i, value in enumerate(values, start=1)})
+        return self._message(to, status_url, ContentSid=content_sid, ContentVariables=variables)
+
+    def send_text(self, to: str, text: str, status_url: Optional[str] = None) -> str:
+        """Only within 24 hours of the patient's last message."""
+        return self._message(to, status_url, Body=text)
+
+    def create_content(self, name: str, kind: str, content: dict, samples: Dict[str, str]) -> str:
+        body = {"friendly_name": name, "language": TEMPLATE_LANGUAGE, "variables": samples, "types": {kind: content}}
+        return self._call("POST", f"{CONTENT}/Content", json=body)["sid"]
+
+    def submit_for_approval(self, content_sid: str, name: str, category: str) -> None:
+        self._call("POST", f"{CONTENT}/Content/{content_sid}/ApprovalRequests/whatsapp", json={"name": name, "category": category})
+
+    def contents(self) -> List[dict]:
+        """name, sid, status ("" until submitted) and text of everything in the account."""
+        return [{
+            "name": c.get("friendly_name"),
+            "sid": c["sid"],
+            "status": "" if (c.get("approval_requests") or {}).get("status", "") in NOT_SENT else self._status(c),
+            "body": (next(iter((c.get("types") or {}).values()), None) or {}).get("body") or "",
+        } for c in self._contents()]
+
+    def webhook(self) -> str:
+        """Where Twilio passes on what patients write, or ""."""
+        sender = self._call("GET", f"{SENDERS}/{self._sender()['sid']}")
+        return (sender.get("webhook") or {}).get("callback_url") or ""
+
+    def set_webhook(self, url: str) -> None:
+        sid = self._sender()["sid"]
+        self._call("POST", f"{SENDERS}/{sid}", json={"webhook": {"callback_url": url, "callback_method": "POST"}})
+        if self.webhook() != url:
+            raise WhatsAppError("Twilio didn't save the address for incoming messages. Please try again.")
+
+
+def valid_signature(token: str, url: str, params: Iterable[Tuple[str, str]], signature: str) -> bool:
+    """Whether Twilio sent this request: it signs the URL and the form with the account's Auth Token."""
+    signed = url + "".join(name + value for name, value in sorted(set(params)))
+    expected = base64.b64encode(hmac.new(token.encode(), signed.encode(), hashlib.sha1).digest()).decode()
+    return hmac.compare_digest(expected.encode(), signature.encode())

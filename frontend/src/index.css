@@ -329,6 +329,7 @@
   .ps-app[data-nav="mini"] #side nav a { justify-content: center; gap: 0; padding: 0; }
   .ps-app[data-nav="mini"] .ps-clinic { flex-direction: column; padding: 6px 0; }
   .ps-app[data-nav="mini"] .ps-clinic a { gap: 0; flex: none; }
+  .ps-app[data-nav="mini"] .ps-dot { display: block; }
   .ps-app[data-nav="mini"] #side nav a > span,
   .ps-app[data-nav="mini"] .ps-brand a > span,
   .ps-app[data-nav="mini"] .ps-clinic a > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

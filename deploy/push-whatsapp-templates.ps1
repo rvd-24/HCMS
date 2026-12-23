@@ -4,7 +4,7 @@
   Creates the WhatsApp templates in Twilio and submits them to WhatsApp for approval.
 
 .DESCRIPTION
-  Reads docs/whatsapp/templates.json. With no switch it only checks the templates
+  Reads backend/prescript/messaging/templates.json. With no switch it only checks the templates
   and sends nothing. Templates that fail a check or were already submitted are
   skipped, so re-running is safe.
 
@@ -31,7 +31,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$config = Get-Content (Join-Path $root "docs/whatsapp/templates.json") -Raw -Encoding utf8 | ConvertFrom-Json
+$config = Get-Content (Join-Path $root "backend/prescript/messaging/templates.json") -Raw -Encoding utf8 | ConvertFrom-Json
 
 $templates = @($config.templates)
 $unknown = @($Only) + @($Except) | Where-Object { $_ -and $_ -notin $templates.id }

@@ -3,7 +3,9 @@ frontend types (frontend/src/lib/types.ts) have a single source to mirror."""
 from typing import Optional
 
 from ..security import NO_PASSWORD
-from ..db.models import Appointment, AuditEvent, Doctor, Document, Patient, PharmacyRequest, Scan, User, Visit
+from ..db.models import (
+    Appointment, AuditEvent, Doctor, Document, Patient, PharmacyRequest, Scan, User, Visit, WhatsAppChat, WhatsAppMessage,
+)
 
 
 def _iso(value) -> Optional[str]:
@@ -148,6 +150,36 @@ def pharmacy_request_out(r: PharmacyRequest) -> dict:
         "status": r.status,
         "results": r.results,
         "created_at": _iso(r.created_at),
+    }
+
+
+def chat_out(c: WhatsAppChat, open_for_replies: bool, patients: list) -> dict:
+    return {
+        "id": c.id,
+        "number": c.number,
+        "profile_name": c.profile_name,
+        "patient": patient_brief(c.patient) if c.patient else None,
+        "patients": [patient_brief(p) for p in patients],  # everyone on record with this number
+        "consent": c.consent,
+        "mode": c.mode,
+        "unread": c.unread,
+        "waiting_since": _iso(c.waiting_since),
+        "last_message_at": _iso(c.last_message_at),
+        "last_text": c.last_text,
+        "open": open_for_replies,  # the patient wrote in the last 24 hours
+    }
+
+
+def message_out(m: WhatsAppMessage) -> dict:
+    return {
+        "id": m.id,
+        "sender": m.sender,
+        "author": m.user.full_name if m.user else None,
+        "body": m.body,
+        "options": [o["title"] for o in m.options or []],
+        "status": m.status,
+        "error": m.error,
+        "created_at": _iso(m.created_at),
     }
 
 

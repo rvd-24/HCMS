@@ -8,6 +8,16 @@ These are the messages the clinic's WhatsApp sends **while a patient is chatting
 
 Messages the clinic sends first (confirmations, reminders, changes) are in the companion document, **WhatsApp Message Templates**, numbered T1 to T15.
 
+## What the app does differently
+
+Built in December 2026 (`backend/prescript/messaging/chat.py`). The wording there is what patients get. Differences from this draft:
+
+- Free times aren't held. The app checks again when the patient confirms, and offers other times if it was just taken.
+- Preparation and aftercare instructions are sent as text, not as PDFs. Directions are a Google Maps link.
+- The age a patient gives is saved in their notes, because the record holds a date of birth.
+- The clinic moving a visit sends "Appointment booked" (T3) again with the new time.
+- Photos and files from patients aren't shown in the app: the clinic sees that one arrived.
+
 ## How to read this document
 
 - Each message has a number, such as **C1.3**, so you can refer to it in your comments.
@@ -193,7 +203,7 @@ Followed by the clinic's location pin.
 *If the procedure needs preparation and is less than 48 hours away,* the preparation steps (C3.1) follow straight after.
 
 **C2.8 · Time no longer free**
-*When:* the 10-minute hold ran out, or the time was taken in the meantime.
+*When:* the time was taken in the meantime. Times aren't held while a patient is choosing.
 > Sorry, that time was just taken. Here are the other free times:
 
 Then C2.5 again.
@@ -305,7 +315,7 @@ List: Feeling better · Schedule clash · Booked elsewhere · Other · Skip
 
 **C6.1 · New time after a clinic change**
 *When:* the patient taps "Pick a new time" on T8 or T9.
-> Thank you for understanding, and sorry again for the change. Here are the nearest free times. We'll keep them for you for the next 30 minutes:
+> Thank you for understanding, and sorry again for the change. Here are the nearest free times:
 
 List: the 3 free times closest to the original · Pick another day
 

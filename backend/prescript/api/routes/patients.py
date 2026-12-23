@@ -6,9 +6,11 @@ from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Patient, User, Visit
+from ...messaging.line import patient_consent, record_consent
 from ...pipeline.history import build_history_pdf
 from ...services.clinic import clinic_now
-from ...services.records import audit, treatment_history, visit_to_dict
+from ...services.patients import delete_patient
+from ...services.records import audit, remove_file, treatment_history, visit_to_dict
 from ..deps import current_user, doctor_scope, get_accessible_patient, require_admin
 from ..schemas import PatientIn, PatientPatch
 from ..serializers import appointment_out, patient_out, visit_out
@@ -67,12 +69,14 @@ def list_patients(
 def create_patient(body: PatientIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     if body.mrn and db.scalar(select(Patient).where(Patient.mrn == body.mrn.strip())):
         raise HTTPException(status.HTTP_409_CONFLICT, f"A patient with ID {body.mrn} already exists")
-    patient = Patient(**{**body.model_dump(), "mrn": (body.mrn or "").strip() or None})
+    patient = Patient(**{**body.model_dump(exclude={"whatsapp_consent"}), "mrn": (body.mrn or "").strip() or None})
     db.add(patient)
     db.flush()
     audit(db, user, "patient.created", "patient", patient.id, patient.full_name)
+    if body.whatsapp_consent is not None:
+        record_consent(db, patient, body.whatsapp_consent)
     db.commit()
-    return patient_out(patient)
+    return patient_out(patient, whatsapp_consent=patient_consent(db, patient))
 
 
 @router.get("/{patient_id}")
@@ -88,7 +92,9 @@ def get_patient(patient_id: str, user: User = Depends(current_user), db: Session
         for m in v.medications or []:
             if m not in medications:
                 medications.append(m)
-    return patient_out(patient, **stats, doctors_seen=len(doctors), all_medications=medications)
+    return patient_out(
+        patient, **stats, doctors_seen=len(doctors), all_medications=medications, whatsapp_consent=patient_consent(db, patient)
+    )
 
 
 @router.patch("/{patient_id}")
@@ -97,6 +103,7 @@ def update_patient(patient_id: str, body: PatientPatch, user: User = Depends(req
     if not patient:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
     changes = body.model_dump(exclude_unset=True)
+    consent = changes.pop("whatsapp_consent", None)
     if "mrn" in changes:
         changes["mrn"] = (changes["mrn"] or "").strip() or None
         clash = changes["mrn"] and db.scalar(select(Patient).where(Patient.mrn == changes["mrn"], Patient.id != patient.id))
@@ -104,9 +111,31 @@ def update_patient(patient_id: str, body: PatientPatch, user: User = Depends(req
             raise HTTPException(status.HTTP_409_CONFLICT, f"Patient ID {changes['mrn']} belongs to {clash.full_name}")
     for key, value in changes.items():
         setattr(patient, key, value)
+    if consent is not None:
+        record_consent(db, patient, consent)
     audit(db, user, "patient.updated", "patient", patient.id, ", ".join(changes))
     db.commit()
-    return patient_out(patient)
+    return patient_out(patient, whatsapp_consent=patient_consent(db, patient))
+
+
+@router.delete("/{patient_id}", status_code=204)
+def remove_patient(patient_id: str, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Deletes the patient and their whole record. Can't be undone."""
+    patient = db.get(Patient, patient_id)
+    if not patient:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
+    label = f"{patient.full_name} ({patient.mrn or patient.id})"
+    removed = delete_patient(db, patient)
+    audit(db, user, "patient.deleted", "patient", patient_id,
+          f"{label}: {removed.visits} visits, {removed.appointments} appointments, "
+          f"{len(removed.documents)} files, {removed.scans} scans")
+    db.commit()
+    for document in removed.documents:  # files go only once the rows are gone, so a failed commit loses nothing
+        try:
+            remove_file(document)
+        except Exception as error:  # the record is gone either way; an orphaned file is only wasted space
+            print(f"couldn't remove file {document.stored_path}: {error}")
+    return Response(status_code=204)
 
 
 @router.get("/{patient_id}/visits")

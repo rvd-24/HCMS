@@ -1,5 +1,5 @@
 import { format, parseISO } from "date-fns";
-import { BellRing, CalendarClock, Check, ExternalLink, FileText, MapPin, Stethoscope, XCircle } from "lucide-react";
+import { BellRing, CalendarClock, Check, ExternalLink, FileText, MapPin, MessageCircle, Stethoscope, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -10,15 +10,24 @@ import { Drawer } from "@/components/ui/overlays";
 import { Avatar, Button, Field, Input, KeyValue, Notice, Textarea } from "@/components/ui/primitives";
 import { useAuth } from "@/lib/auth";
 import { doctorName, fmtDateTime, isActive, nextActions, toLocalIso } from "@/lib/format";
-import { useAppointments, useAppointmentStatus, useDeclineRequest, useDoctors, useResendNotification, useUpdateAppointment } from "@/lib/queries";
+import { useAppointments, useAppointmentStatus, useAskNewTime, useDeclineRequest, useDoctors, useMessagingSummary, useResendNotification, useUpdateAppointment } from "@/lib/queries";
 import type { Appointment } from "@/lib/types";
 import { useApprove } from "./RequestsPanel";
+
+/** Notices sent after the booking, by the key they're stored under. */
+const LATER = { rescheduled: "Moved", new_time: "Asked for a new time", cancelled: "Cancelled", declined: "Declined", missed: "Missed visit", completed: "After the visit" };
+const SOURCE: Record<Appointment["source"], string> = { manual: "Booked manually", prescription: "From prescription", whatsapp: "Booked on WhatsApp" };
 
 function NotificationSummary({ results }: { results: Record<string, unknown> }) {
   if ("error" in results) return <Notice tone="red">Notification failed: {String(results.error)}</Notice>;
   const rows: [string, Record<string, string>][] = [];
   if (results.patient) rows.push(["Patient", results.patient as Record<string, string>]);
   for (const [who, r] of Object.entries((results.doctors as Record<string, Record<string, string>>) ?? {})) rows.push([`Doctor (${who})`, r]);
+  for (const [kind, label] of Object.entries(LATER)) {
+    const r = results[kind] as { patient?: Record<string, string>; doctor?: Record<string, string> } | undefined;
+    if (r?.patient) rows.push([`${label}, to the patient`, r.patient]);
+    if (r?.doctor) rows.push([`${label}, to the doctor`, r.doctor]);
+  }
   if (!rows.length) return null;
   return (
     <div className="space-y-2">
@@ -58,6 +67,8 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
   const resend = useResendNotification();
   const approve = useApprove();
   const decline = useDeclineRequest();
+  const askNewTime = useAskNewTime();
+  const { data: messaging } = useMessagingSummary();
   const requested = a.status === "requested";
   const { data: doctors } = useDoctors();
   const [mode, setMode] = useState<"view" | "reschedule" | "cancel">("view");
@@ -142,7 +153,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
               {doctorName(a.doctor?.full_name)}
             </span>
           </KeyValue>
-          <KeyValue label="Source">{a.source === "prescription" ? "From prescription" : "Booked manually"}</KeyValue>
+          <KeyValue label="Source">{SOURCE[a.source]}</KeyValue>
           <div className="col-span-2">
             <KeyValue label="Reason">{a.reason}</KeyValue>
           </div>
@@ -191,6 +202,31 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
                 Back
               </Button>
             </div>
+            {messaging?.on && ["scheduled", "confirmed"].includes(a.status) && parseISO(a.start_at) > new Date() && (
+              <div className="border-t border-line pt-3">
+                <p className="text-[13px] text-ink-soft">Or let the patient choose: they get a WhatsApp message with the nearest free times. The visit stays booked until they pick one.</p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={MessageCircle}
+                  className="mt-2"
+                  loading={askNewTime.isPending}
+                  onClick={() =>
+                    askNewTime.mutate(a.id, {
+                      onSuccess: (x) => {
+                        const result = (x.notification_results?.new_time as { patient: { whatsapp: string } }).patient.whatsapp;
+                        if (result.startsWith("error") || result.startsWith("skipped")) return toast.error(`The patient wasn’t asked: ${result}`);
+                        toast.success(result === "sent" ? "The patient was asked to pick a new time" : `The patient will be asked: ${result}`);
+                        setMode("view");
+                      },
+                      onError: (e) => toast.error(e.message),
+                    })
+                  }
+                >
+                  Ask the patient for a new time
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -233,7 +269,7 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
               </Button>
               <Button
                 variant="secondary"
-                onClick={() => status.mutate({ id: a.id, status: "no_show", notify: false }, { onSuccess: () => (toast("Marked as no-show"), setMode("view")) })}
+                onClick={() => status.mutate({ id: a.id, status: "no_show" }, { onSuccess: () => (toast("Marked as no-show"), setMode("view")) })}
               >
                 Mark no-show instead
               </Button>

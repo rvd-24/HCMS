@@ -10,6 +10,8 @@ from ..integrations.dispatch import Accounts
 from ..integrations.whatsapp import TEMPLATE_NAME, WhatsAppAccount, WhatsAppError
 from ..integrations.whatsapp_meta import MetaAccount
 from ..integrations.whatsapp_twilio import TwilioAccount
+from ..messaging.line import open_line
+from ..messaging.setup import release
 from ..security import seal, unseal
 from .records import audit
 
@@ -43,7 +45,7 @@ def _whatsapp_account(row: ClinicConnection) -> Optional[WhatsAppAccount]:
     if not token:
         return None
     if saved["via"] == "twilio":
-        return TwilioAccount(saved["account_sid"], saved["sender"], token, saved["template_ref"])
+        return TwilioAccount(saved["account_sid"], saved["sender"], token, saved["template_ref"], saved["template"] == "APPROVED")
     return MetaAccount(saved["account_id"], saved["phone_number_id"], token)
 
 
@@ -62,7 +64,15 @@ def connect_google(db: Session, actor: User, code: str, origin: str) -> None:
 
 
 def connect_twilio(db: Session, actor: User, account: TwilioAccount) -> None:
-    _save(db, actor, "whatsapp", _whatsapp_details(account, account.describe()), account.token)
+    details, row = _whatsapp_details(account, account.describe()), _find(db, "whatsapp")
+    if row and (row.details.get("account_sid"), row.details.get("sender")) == (account.account_sid, account.number):
+        details = _keep_messaging(row, details)  # a new token for the same number
+    _save(db, actor, "whatsapp", details, account.token)
+
+
+def _keep_messaging(row: ClinicConnection, details: dict) -> dict:
+    """Patient messaging stays on (messaging/setup.py)."""
+    return {**details, **({"webhook_url": row.details["webhook_url"]} if row.details.get("webhook_url") else {})}
 
 
 def connect_meta(db: Session, actor: User, account: MetaAccount, pin: Optional[str]) -> None:
@@ -86,7 +96,7 @@ def _connected_whatsapp(db: Session) -> tuple[ClinicConnection, WhatsAppAccount]
 def refresh_whatsapp(db: Session) -> None:
     """Asks again: verification, display name and template reviews take Meta a while."""
     row, account = _connected_whatsapp(db)
-    row.details = _whatsapp_details(account, account.describe())
+    row.details = _keep_messaging(row, _whatsapp_details(account, account.describe()))
 
 
 def whatsapp_templates(db: Session) -> list[dict]:
@@ -119,5 +129,10 @@ def disconnect(db: Session, actor: User, provider: str) -> None:
         return
     if provider == "google" and (token := unseal(row.secret)):
         google.revoke(token)
+    if provider == "whatsapp" and (line := open_line(db)):
+        try:
+            release(line)
+        except WhatsAppError as error:  # the token may be why they're disconnecting
+            print(f"whatsapp webhook not removed: {error}")
     audit(db, actor, f"{provider}.disconnected", "connection", row.id, row.details.get("email") or row.details.get("number") or "")
     db.delete(row)

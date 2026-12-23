@@ -347,7 +347,7 @@ function Templates({ via }: { via: Via }) {
         data && (
           <>
             <p className="mb-3 text-[13px] text-ink-soft">
-              Everything in the clinic’s {via === "twilio" ? "Twilio" : "WhatsApp"} account, shown with sample details. Prescript sends only the one marked so far.
+              Everything in the clinic’s {via === "twilio" ? "Twilio" : "WhatsApp"} account, shown with sample details. Clinic Profile, Patient messaging shows the ones Prescript sends to patients.
             </p>
             <ul className="grid grid-cols-1 gap-2">
               {data.map((t) => (

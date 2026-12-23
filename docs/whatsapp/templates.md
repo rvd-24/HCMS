@@ -26,7 +26,7 @@ Every message greets the patient by name, keeps the key detail (date, time) on i
 
 - Sent only to patients who agreed to receive WhatsApp updates, either at the front desk or in the chat.
 - No diagnoses, test results, prescriptions or medicine names. Only names, dates, times, the type of visit and general preparation or care steps.
-- Not sent between 9 pm and 8 am. Anything due in those hours goes out at 8 am.
+- Not sent between 11 pm and 8 am. Anything due in those hours goes out at 8 am.
 - A patient who replies STOP gets none of them until they reply START.
 - All are submitted as "Utility" (service) messages. WhatsApp makes the final decision. Wording that sounds promotional (offers, discounts, general health tips) can be reclassified as marketing, which costs more and is limited.
 

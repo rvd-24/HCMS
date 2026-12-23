@@ -11,8 +11,8 @@ from .base import Notifier
 
 TEMPLATE_NAME = "prescript_clinic_update"
 TEMPLATE_LANGUAGE = "en"
-# WhatsApp doesn't accept a template that starts or ends with a variable. It has no buttons,
-# because nothing answers a tap yet.
+# WhatsApp doesn't accept a template that starts or ends with a variable. This one goes to doctors and
+# the pharmacy, and to patients while patient messaging (prescript/messaging) is off.
 TEMPLATE_BODY = "Hello {{1}}, here is an update from your clinic. {{2}} If you have a question, please contact the clinic."
 TEMPLATE_SAMPLES = ["Priya", "Your visit with Dr. Rao is booked for Thursday, 5 November 2026 at 4:30 PM."]
 

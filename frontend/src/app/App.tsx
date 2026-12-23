@@ -13,6 +13,7 @@ import { AdminDashboard } from "@/features/dashboard/AdminDashboard";
 import { DoctorsPage } from "@/features/doctors/DoctorsPage";
 import { InboxPage } from "@/features/documents/InboxPage";
 import { ReviewPage } from "@/features/documents/ReviewPage";
+import { MessagesPage } from "@/features/messages/MessagesPage";
 import { PatientDetailPage } from "@/features/patients/PatientDetailPage";
 import { PatientsPage } from "@/features/patients/PatientsPage";
 import { useAuth } from "@/lib/auth";
@@ -50,6 +51,8 @@ export function App() {
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="patients" element={<PatientsPage />} />
         <Route path="patients/:id" element={<PatientDetailPage />} />
+        <Route path="messages" element={<MessagesPage />} />
+        <Route path="messages/:id" element={<MessagesPage />} />
         <Route path="prescriptions" element={<InboxPage />} />
         <Route path="prescriptions/:id" element={<ReviewPage />} />
         <Route path="clinic" element={<ClinicProfilePage />} />

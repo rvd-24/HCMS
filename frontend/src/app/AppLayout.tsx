@@ -4,9 +4,9 @@ import { Bell, CalendarDays, LogOut, Menu, Moon, PanelLeft, Search, Settings, Su
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LogoMark } from "@/components/brand";
-import { Avatar } from "@/components/ui/primitives";
+import { Avatar, CountBadge } from "@/components/ui/primitives";
 import { useAuth } from "@/lib/auth";
-import { useInbox, useSystemStatus } from "@/lib/queries";
+import { useInbox, useMessagingSummary, useSystemStatus } from "@/lib/queries";
 import { useTheme } from "@/lib/theme";
 import { NAV, type NavItem } from "./navigation";
 import { TopbarSlotContext } from "./TopbarSlot";
@@ -35,7 +35,7 @@ function useSidePanel() {
   return { panel, toggle };
 }
 
-function SideLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void }) {
+function SideLink({ item, count = 0, onNavigate }: { item: NavItem; count?: number; onNavigate: () => void }) {
   return (
     <NavLink
       to={item.to}
@@ -44,13 +44,22 @@ function SideLink({ item, onNavigate }: { item: NavItem; onNavigate: () => void 
       data-tip-mini
       className={({ isActive }) =>
         clsx(
-          "flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium transition-colors",
+          "relative flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium transition-colors",
           isActive ? "bg-brand-50 font-semibold text-brand-700" : "text-ink-soft hover:bg-sunk hover:text-ink",
         )
       }
     >
       <item.icon className="h-5 w-5 shrink-0" strokeWidth={1.9} />
       <span className="flex-1 truncate">{item.label}</span>
+      {count > 0 && (
+        <>
+          <i aria-hidden className="ps-dot absolute left-[27px] top-2.5 hidden h-2 w-2 rounded-full bg-danger ring-2 ring-surface" />
+          <CountBadge tone="warn">
+            {count}
+            <em className="sr-only"> waiting for a reply</em>
+          </CountBadge>
+        </>
+      )}
     </NavLink>
   );
 }
@@ -60,6 +69,7 @@ function Sidebar({ open, onNavigate, panel, onTogglePanel }: { open: boolean; on
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { data: clinic } = useSystemStatus();
+  const { data: messages } = useMessagingSummary();
   const clinicName = clinic?.clinic_name ?? "";
   const foldHint = panel === "mini" ? "Expand side panel" : "Collapse side panel";
 
@@ -87,7 +97,7 @@ function Sidebar({ open, onNavigate, panel, onTogglePanel }: { open: boolean; on
       <nav aria-label="Main">
         <div className="mt-2.5 grid gap-0.5">
           {NAV.map((item) => (
-            <SideLink key={item.to} item={item} onNavigate={onNavigate} />
+            <SideLink key={item.to} item={item} count={item.to === "/messages" ? messages?.unread : 0} onNavigate={onNavigate} />
           ))}
         </div>
       </nav>
