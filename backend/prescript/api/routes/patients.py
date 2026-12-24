@@ -1,11 +1,12 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ...db import get_db
 from ...db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Patient, User, Visit
+from ...messaging import notices
 from ...messaging.line import patient_consent, record_consent
 from ...pipeline.history import build_history_pdf
 from ...services.clinic import clinic_now
@@ -66,7 +67,7 @@ def list_patients(
 
 
 @router.post("", status_code=201)
-def create_patient(body: PatientIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def create_patient(body: PatientIn, background: BackgroundTasks, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     if body.mrn and db.scalar(select(Patient).where(Patient.mrn == body.mrn.strip())):
         raise HTTPException(status.HTTP_409_CONFLICT, f"A patient with ID {body.mrn} already exists")
     patient = Patient(**{**body.model_dump(exclude={"whatsapp_consent"}), "mrn": (body.mrn or "").strip() or None})
@@ -76,6 +77,8 @@ def create_patient(body: PatientIn, user: User = Depends(require_admin), db: Ses
     if body.whatsapp_consent is not None:
         record_consent(db, patient, body.whatsapp_consent)
     db.commit()
+    if body.whatsapp_consent:
+        background.add_task(notices.welcome, patient.id)
     return patient_out(patient, whatsapp_consent=patient_consent(db, patient))
 
 
@@ -98,7 +101,9 @@ def get_patient(patient_id: str, user: User = Depends(current_user), db: Session
 
 
 @router.patch("/{patient_id}")
-def update_patient(patient_id: str, body: PatientPatch, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_patient(
+    patient_id: str, body: PatientPatch, background: BackgroundTasks, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
     patient = db.get(Patient, patient_id)
     if not patient:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Patient not found")
@@ -115,6 +120,8 @@ def update_patient(patient_id: str, body: PatientPatch, user: User = Depends(req
         record_consent(db, patient, consent)
     audit(db, user, "patient.updated", "patient", patient.id, ", ".join(changes))
     db.commit()
+    if consent:  # agreed only now, just after being registered
+        background.add_task(notices.welcome, patient.id)
     return patient_out(patient, whatsapp_consent=patient_consent(db, patient))
 
 

@@ -224,17 +224,31 @@ def _checkins(line: Line) -> None:
             _send(line, a, "aftercare_checkin", [first_name(a.patient.full_name), visit_called(a.reason, line.config), line.clinic.name], key=f"checkin:{a.id}")
 
 
+def welcome(patient_id: str) -> None:
+    """Background job: the front desk just registered a patient who agreed to updates. At night _welcomes
+    does it at 8 am instead, unless a visit was booked by then: that has its own welcome."""
+    with session_scope() as db:
+        patient = open_record(db, Patient, patient_id)
+        line = patient and open_line(db)
+        if line and not line.quiet():
+            _welcome(line, patient)
+
+
 def _welcomes(line: Line) -> None:
-    """Registered at the front desk with no visit booked within a quarter of an hour."""
-    new = line.db.scalars(select(Patient).where(Patient.created_at.between(now() - 24 * HOUR, now() - HOUR / 4), Patient.whatsapp_number.is_not(None)))
-    for patient in new:
-        chat, key = _chat(line, patient), f"welcome:{patient.id}"
-        if not line.may_notify(chat) or chat.last_inbound_at:
-            continue
-        if line.db.scalar(select(Appointment.id).where(Appointment.patient_id == patient.id).limit(1)):
-            continue
-        if not line.db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.dedupe_key == key)):
-            line.notice(chat, "welcome_registered", [first_name(patient.full_name), line.clinic.name, *_details(patient, line.now().date())], dedupe_key=key)
+    """Whoever `welcome` didn't reach: registered at night, or the app stopped in between."""
+    for patient in line.db.scalars(select(Patient).where(Patient.created_at > now() - 24 * HOUR, Patient.whatsapp_number.is_not(None))).unique():
+        _welcome(line, patient)
+
+
+def _welcome(line: Line, patient: Patient) -> None:
+    """Once per patient, and only on a number that has never written to the clinic."""
+    chat, key = _chat(line, patient), f"welcome:{patient.id}"
+    if patient.created_at < now() - 24 * HOUR or not line.may_notify(chat) or chat.last_inbound_at:
+        return
+    if line.db.scalar(select(Appointment.id).where(Appointment.patient_id == patient.id).limit(1)):
+        return
+    if not line.db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.dedupe_key == key)):
+        line.notice(chat, "welcome_registered", [first_name(patient.full_name), line.clinic.name, *_details(patient, line.now().date())], dedupe_key=key)
 
 
 def _followups(line: Line) -> None:
