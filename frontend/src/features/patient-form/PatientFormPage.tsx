@@ -1,5 +1,5 @@
 // The form a patient opens from WhatsApp: their details, the visit and the time, all at once.
-// Public: the token after the # in the link says who it is (messaging/links.py).
+// Public: the code after the # in the link says who it is (messaging/links.py).
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { format, parseISO } from "date-fns";

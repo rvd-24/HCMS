@@ -328,6 +328,24 @@ class WhatsAppMessage(ClinicOwned, Base):
     user: Mapped[Optional[User]] = relationship(lazy="joined")
 
 
+class FormLink(ClinicOwned, Base):
+    """A link to the booking form sent in a chat (messaging/links.py). Knowing the id is what opens it."""
+    __tablename__ = "form_links"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("whatsapp_chats.id"), index=True)
+    patient_id: Mapped[Optional[str]] = mapped_column(ForeignKey("patients.id"))  # who it's about, when known
+    draft: Mapped[dict] = mapped_column(JSON, default=dict)  # as WhatsAppChat.state["book"]
+    expires_at: Mapped[datetime.datetime] = mapped_column(DateTime)
+    used_at: Mapped[Optional[datetime.datetime]] = mapped_column(DateTime)
+
+
+class NotificationsSeen(ClinicOwned, Base):
+    """How far each login has read the notifications under the bell."""
+    __tablename__ = "notifications_seen"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    last_id: Mapped[int] = mapped_column(Integer)  # audit_events.id
+
+
 class AuditEvent(ClinicOwned, Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

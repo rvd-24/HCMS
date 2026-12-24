@@ -8,11 +8,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import open_record
-from ..db.models import Clinic, Doctor, WhatsAppChat, WhatsAppMessage
+from ..db.models import Clinic, Doctor, FormLink, WhatsAppChat, now
 from ..integrations.whatsapp import digits
 from .chat import ANY_DOCTOR, MAX_UPCOMING, SEXES, TOO_CLOSE, Chat
 from .line import open_line
-from .links import read_token
 from .slots import LOOK_AHEAD_DAYS, bookable_doctors, session_of
 from .wording import doctor_name, when
 
@@ -26,21 +25,25 @@ class FormError(Exception):
 GONE = "This link has expired or was already used. Send us a message on WhatsApp for a new one."
 
 
-def _open(db: Session, token: str, lock: bool = False) -> tuple[Chat, dict]:
-    data = read_token(token)
-    chat = data and open_record(db, WhatsAppChat, data["chat"])
-    line = chat and db.get(Clinic, chat.clinic_id).is_active and open_line(db)
+def _open(db: Session, token: str, lock: bool = False) -> tuple[Chat, FormLink]:
+    link = open_record(db, FormLink, token)
+    if not link or link.used_at or link.expires_at < now():
+        raise FormError(GONE, 410)
+    chat = db.get(WhatsAppChat, link.chat_id)
+    line = db.get(Clinic, chat.clinic_id).is_active and open_line(db)
     if not line:
         raise FormError(GONE, 410)
     if lock:  # one submission of a chat at a time, and not while the bot is answering it
         db.execute(select(WhatsAppChat.id).where(WhatsAppChat.id == chat.id).with_for_update())
-    if db.scalar(select(WhatsAppMessage.id).where(WhatsAppMessage.dedupe_key == f"form:{data['n']}")):
-        raise FormError(GONE, 410)
+        db.refresh(link)
+        db.refresh(chat)
+        if link.used_at:
+            raise FormError(GONE, 410)
     conversation = Chat(line, chat)
-    conversation.state = {"book": dict(data["draft"])}
-    if data["patient"] in conversation.patient_ids:
-        chat.patient_id = data["patient"]
-    return conversation, data
+    conversation.state = {"book": dict(link.draft)}
+    if link.patient_id in conversation.patient_ids:
+        chat.patient_id = link.patient_id
+    return conversation, link
 
 
 def _visit_being_moved(conversation: Chat):
@@ -95,7 +98,7 @@ def show(db: Session, token: str, doctor: Optional[str] = None) -> dict:
 
 
 def submit(db: Session, token: str, answers: dict) -> dict:
-    conversation, data = _open(db, token, lock=True)
+    conversation, link = _open(db, token, lock=True)
     draft = conversation.draft
     visit = _visit_being_moved(conversation)
     start = answers["start"].replace(tzinfo=None)
@@ -107,9 +110,8 @@ def submit(db: Session, token: str, answers: dict) -> dict:
     doctor = slot and db.scalar(select(Doctor).where(Doctor.id == slot.doctor_id).with_for_update(of=Doctor))
     if not doctor or not any(s.start == start for s in _free(conversation, doctor.id)):
         raise FormError("Sorry, that time was just taken. Please pick another.")
-    key = f"form:{data['n']}"  # the reply carries it: a link works once
     if visit:
-        conversation.send_move(visit, start, doctor, key)
+        conversation.send_move(visit, start, doctor)
     else:
         if len(conversation._upcoming()) + sum(not r.moves for r in conversation._requested()) >= MAX_UPCOMING:
             raise FormError("You already have several visits booked. Please message the clinic on WhatsApp.")
@@ -117,7 +119,8 @@ def submit(db: Session, token: str, answers: dict) -> dict:
         if not reason:
             raise FormError("Please say what the visit is for.", 422)
         _choose_patient(conversation, answers)
-        conversation.send_request(reason, start, doctor, key)
+        conversation.send_request(reason, start, doctor)
+    link.used_at = now()
     conversation.chat.state = {}
     conversation.chat.mode = "bot"
     return {"when": when(start), "doctor": doctor_name(doctor), "whatsapp": f"https://wa.me/{digits(conversation.line.account.number)}"}

@@ -1,13 +1,14 @@
 import clsx from "clsx";
 import { format } from "date-fns";
-import { Bell, CalendarDays, LogOut, Menu, Moon, PanelLeft, Search, Settings, Sun } from "lucide-react";
+import { CalendarDays, LogOut, Menu, Moon, PanelLeft, Search, Settings, Sun } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { LogoMark } from "@/components/brand";
 import { Avatar, CountBadge } from "@/components/ui/primitives";
 import { useAuth } from "@/lib/auth";
-import { useInbox, useMessagingSummary, useSystemStatus } from "@/lib/queries";
+import { useMessagingSummary, useSystemStatus } from "@/lib/queries";
 import { useTheme } from "@/lib/theme";
+import { Notifications } from "./Notifications";
 import { NAV, type NavItem } from "./navigation";
 import { TopbarSlotContext } from "./TopbarSlot";
 
@@ -185,8 +186,6 @@ interface TopbarProps {
 
 function Topbar({ onMenu, menuOpen, theme, onToggleTheme, slotRef, slotFilled }: TopbarProps) {
   const navigate = useNavigate();
-  const { data: inbox } = useInbox();
-  const pending = inbox?.filter((d) => d.status === "extracted" || d.status === "failed").length ?? 0;
   const focusSearch = useRef(false);
 
   useEffect(() => {
@@ -211,15 +210,7 @@ function Topbar({ onMenu, menuOpen, theme, onToggleTheme, slotRef, slotFilled }:
       <div ref={slotRef} className="contents" />
       {!slotFilled && <PatientSearch focusOnMount={focusSearch} />}
       <div className="ml-auto flex items-center gap-2">
-        <Link
-          to="/prescriptions"
-          className={clsx(iconBtn, "hidden sm:inline-grid")}
-          aria-label={pending ? `Prescriptions awaiting review, ${pending} new` : "Prescriptions awaiting review"}
-          data-tip="Prescriptions awaiting review"
-        >
-          <Bell className="h-5 w-5" />
-          {pending > 0 && <span className="absolute right-[11px] top-2.5 h-2 w-2 rounded-full bg-danger ring-2 ring-surface" />}
-        </Link>
+        <Notifications buttonClass={iconBtn} />
         <span className="hidden min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-surface px-3.5 text-sm font-medium text-ink shadow-card min-[1100px]:inline-flex">
           <CalendarDays className="h-[18px] w-[18px] text-ink-soft" />
           {format(new Date(), "EEE, d MMM yyyy")}

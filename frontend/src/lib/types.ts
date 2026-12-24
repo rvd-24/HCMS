@@ -191,6 +191,15 @@ export interface AuditEvent {
   created_at: string;
 }
 
+export interface PatientNotification {
+  id: number;
+  kind: "requested" | "move_requested" | "confirmed" | "cancelled" | "running_late";
+  summary: string | null;
+  unread: boolean;
+  seconds_ago: number;
+  appointment: Appointment;
+}
+
 export interface TrendPoint {
   date: string;
   booked: number;

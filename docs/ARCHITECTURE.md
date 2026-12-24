@@ -117,9 +117,11 @@ sends first) and `messaging/chat.py` (C1–C11, replies within 24 hours); both a
   visit stays booked until the clinic accepts, which cancels it in favour of the request. A clinic-side move or
   cancellation drops the pending request.
 - **The web form** (`links.py`, `form.py`, `/f` in the frontend): where a booking or move starts, the bot sends a link
-  instead of asking question by question. The token after the `#` is signed, names the chat, lasts 2 hours and works once
-  (the bot's reply takes `form:<nonce>` as its dedupe key). Submitting makes the same request the chat would, and the bot
+  instead of asking question by question. The code after the `#` is a `form_links` row, which names the chat, lasts 2 hours
+  and works once. Submitting makes the same request the chat would, and the bot
   replies in the chat. "Answer here instead", or typing, carries on with the questions. The address comes from the webhook URL.
+- **The bell** (`api/routes/notifications.py`) lists what patients did in the chat: requests, moves, "I'll be there",
+  cancellations, running late. It reads `audit_events` rows without an actor; `notifications_seen` holds how far each login read.
 - **Notices** (`notices.py`) return `sent`, `skipped (why)` or `error: why`, shown in the appointment drawer. Only patients with
   consent `granted` get them. A patient's STOP can only be undone by their START. None go out between 11 pm and 8 am.
 - **Reminders:** a thread in each instance looks every 3 minutes (`worker.tick`). Every message claims a unique

@@ -23,6 +23,7 @@ import type {
   WhatsAppTemplate,
   User,
   Visit,
+  PatientNotification,
 } from "./types";
 
 export const keys = {
@@ -37,6 +38,7 @@ export const keys = {
   audit: ["audit"] as const,
   system: ["system"] as const,
   messaging: ["messaging"] as const,
+  notifications: ["notifications"] as const,
 };
 
 function useInvalidate() {
@@ -338,6 +340,13 @@ export function useConnections() {
 // WhatsApp conversations and their settings
 export const useMessagingSummary = () =>
   useQuery({ queryKey: [...keys.messaging, "summary"], queryFn: () => api.get<{ on: boolean; unread: number }>("/messaging/summary"), refetchInterval: 30_000 });
+export const useNotifications = () =>
+  useQuery({
+    queryKey: keys.notifications,
+    queryFn: () => api.get<{ unread: number; items: PatientNotification[] }>("/notifications"),
+    refetchInterval: 20_000,
+  });
+export const useMarkNotificationsSeen = () => useMutation({ mutationFn: (id: number) => api.post("/notifications/seen", { id }) });
 export const useChats = () =>
   useQuery({ queryKey: [...keys.messaging, "chats"], queryFn: () => api.get<Chat[]>("/messaging/chats"), refetchInterval: 15_000 });
 export const useChat = (id: string | undefined) =>

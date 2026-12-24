@@ -1,4 +1,4 @@
-"""The patient's booking form. No login: the signed token from the WhatsApp link says who it is."""
+"""The patient's booking form. No login: the code in the WhatsApp link says who it is."""
 import datetime
 from typing import Optional
 

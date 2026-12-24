@@ -263,10 +263,16 @@ Wherever a booking or a new time starts (after consent, "Book an appointment", "
 gets a link to fill everything in at once:
 
 **C0.1 · Form link**
-> {Fill in the details and pick a time here: | Pick a new time here: | {doctor} would like to see you around {date}. Pick a time here:}\
-> {link}\
+> Let's book your visit to {clinic}! 🗓️\
+> Add your details and pick a time that suits you. It takes about a minute.\
 > \
-> The link works once, for 2 hours.
+> 👉 {link}\
+> \
+> This link is just for you and works for 2 hours.
+
+*For a new time, the first lines are:* Let's find you a new time. 🗓️ Your visit is on {day, date and time} for now. Pick what suits you better:
+
+*For a follow-up:* {doctor} would like to see you around {date}. 🗓️ Pick a time that suits you:
 
 [Answer here instead]
 

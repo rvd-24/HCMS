@@ -58,6 +58,7 @@ def book(
     origin_visit_id: Optional[str] = None,
     allow_overlap: bool = False,
     requested: bool = False,
+    moves: Optional[Appointment] = None,
 ) -> Appointment:
     """Book a slot, or with requested=True file a request at the patient's preferred
     time for the doctor to approve (it doesn't hold the slot, so no clash check yet)."""
@@ -80,10 +81,11 @@ def book(
         origin_visit_id=origin_visit_id,
         status="requested" if requested else "scheduled",
         created_by=actor.id if actor else None,
+        notification_results={"moves": {"id": moves.id, "start_at": moves.start_at.isoformat()}} if moves else None,
     )
     db.add(appointment)
     db.flush()
-    audit(db, actor, "appointment.requested" if requested else "appointment.booked", "appointment", appointment.id,
+    audit(db, actor, "appointment.move_requested" if moves else "appointment.requested" if requested else "appointment.booked", "appointment", appointment.id,
           f"{patient.full_name} with {doctor.full_name if doctor else 'unassigned'} on {start_at:%Y-%m-%d %H:%M}")
     return appointment
 
@@ -108,14 +110,12 @@ def drop_move_requests(db: Session, appointment: Appointment, why: str) -> None:
 def request_move(db: Session, appointment: Appointment, doctor: Doctor, start_at: datetime.datetime) -> Appointment:
     """The patient asks for another time. The visit stays as booked until the clinic approves."""
     drop_move_requests(db, appointment, "The patient asked for a different time")
-    request = book(
+    return book(
         db, appointment.patient, doctor, start_at, None,
         duration_minutes=int((appointment.end_at - appointment.start_at).total_seconds() // 60),
         reason=appointment.reason, location=appointment.location, source="whatsapp",
-        origin_visit_id=appointment.origin_visit_id, requested=True,
+        origin_visit_id=appointment.origin_visit_id, requested=True, moves=appointment,
     )
-    request.notification_results = {"moves": {"id": appointment.id, "start_at": appointment.start_at.isoformat()}}
-    return request
 
 
 def approve(
