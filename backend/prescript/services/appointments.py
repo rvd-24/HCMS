@@ -31,7 +31,7 @@ class SlotConflict(ValueError):
     pass
 
 
-def find_conflict(db: Session, doctor_id: Optional[str], start_at, end_at, ignore_id: Optional[str] = None) -> Optional[Appointment]:
+def find_conflict(db: Session, doctor_id: Optional[str], start_at, end_at, *ignore_ids: str) -> Optional[Appointment]:
     if not doctor_id:
         return None
     stmt = select(Appointment).where(
@@ -40,8 +40,8 @@ def find_conflict(db: Session, doctor_id: Optional[str], start_at, end_at, ignor
         Appointment.start_at < end_at,
         Appointment.end_at > start_at,
     )
-    if ignore_id:
-        stmt = stmt.where(Appointment.id != ignore_id)
+    if ignore_ids:
+        stmt = stmt.where(Appointment.id.not_in(ignore_ids))
     return db.scalar(stmt.limit(1))
 
 
@@ -88,6 +88,36 @@ def book(
     return appointment
 
 
+MOVED = "Moved at the patient's request"
+
+
+def move_requests(db: Session, appointment: Appointment) -> list[Appointment]:
+    """Requests still waiting to move this visit."""
+    waiting = db.scalars(select(Appointment).where(
+        Appointment.patient_id == appointment.patient_id, Appointment.status == "requested", Appointment.id != appointment.id,
+    )).unique()
+    return [r for r in waiting if r.moves and r.moves["id"] == appointment.id]
+
+
+def drop_move_requests(db: Session, appointment: Appointment, why: str) -> None:
+    for request in move_requests(db, appointment):
+        request.status, request.cancel_reason = "cancelled", why
+        audit(db, None, "appointment.move_request_dropped", "appointment", request.id, why)
+
+
+def request_move(db: Session, appointment: Appointment, doctor: Doctor, start_at: datetime.datetime) -> Appointment:
+    """The patient asks for another time. The visit stays as booked until the clinic approves."""
+    drop_move_requests(db, appointment, "The patient asked for a different time")
+    request = book(
+        db, appointment.patient, doctor, start_at, None,
+        duration_minutes=int((appointment.end_at - appointment.start_at).total_seconds() // 60),
+        reason=appointment.reason, location=appointment.location, source="whatsapp",
+        origin_visit_id=appointment.origin_visit_id, requested=True,
+    )
+    request.notification_results = {"moves": {"id": appointment.id, "start_at": appointment.start_at.isoformat()}}
+    return request
+
+
 def approve(
     db: Session,
     appointment: Appointment,
@@ -102,12 +132,20 @@ def approve(
     start = start_at or appointment.start_at
     minutes = duration_minutes or int((appointment.end_at - appointment.start_at).total_seconds() // 60)
     end = start + datetime.timedelta(minutes=minutes)
+    old = db.get(Appointment, appointment.moves["id"]) if appointment.moves else None
+    if old and old.status not in ("scheduled", "confirmed"):
+        old = None
     if not allow_overlap:
-        clash = find_conflict(db, appointment.doctor_id, start, end, ignore_id=appointment.id)
+        # The visit being moved gives up its time, so it can't clash.
+        clash = find_conflict(db, appointment.doctor_id, start, end, appointment.id, *([old.id] if old else []))
         if clash:
             raise SlotConflict(f"Clashes with {clash.patient.full_name} at {clash.start_at:%H:%M}")
     appointment.start_at, appointment.end_at = start, end
     appointment.status = "confirmed"
+    if old:
+        old.status, old.cancel_reason = "cancelled", f"{MOVED} to {start:%d %b %Y, %I:%M %p}"
+        appointment.notes = old.notes
+        audit(db, actor, "appointment.rescheduled", "appointment", old.id, f"Moved to {start:%Y-%m-%d %H:%M} at the patient's request")
     audit(db, actor, "appointment.approved", "appointment", appointment.id, f"For {start:%Y-%m-%d %H:%M}")
     return appointment
 
@@ -122,6 +160,8 @@ def set_status(db: Session, appointment: Appointment, status: str, actor: Option
         setattr(appointment, stamp, now())
     if status == "cancelled":
         appointment.cancel_reason = reason
+    if status not in ("requested", "scheduled", "confirmed"):
+        drop_move_requests(db, appointment, f"The visit it would move is now {status.replace('_', ' ')}")
     audit(db, actor, f"appointment.{status}", "appointment", appointment.id, reason or "")
     return appointment
 
@@ -251,6 +291,9 @@ def notify_change(appointment_id: str, kind: str, patient_whatsapp: bool = True)
             )
             if appointment.cancel_reason:
                 text += f"\nReason: {appointment.cancel_reason}"
+            old = appointment.moves and db.get(Appointment, appointment.moves["id"])
+            if old and old.status in ("scheduled", "confirmed"):
+                text += f"\nThe appointment on {old.start_at:%A, %d %B %Y at %I:%M %p} is still booked."
         elif kind == "cancelled":
             subject = f"Appointment cancelled: {patient.full_name}"
             text = f"The appointment for {patient.full_name} with {doctor_name} on {when} has been cancelled."

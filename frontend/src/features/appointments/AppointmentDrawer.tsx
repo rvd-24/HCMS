@@ -167,7 +167,13 @@ export function AppointmentDrawer({ appointmentId, initial, onClose }: { appoint
           </div>
         </dl>
 
-        {requested && <Notice tone="brand">Requested by the patient — the time above is what they asked for. Accept it, decline it, or pick another time from the Requests card.</Notice>}
+        {requested && (
+          <Notice tone="brand">
+            {a.moving_from
+              ? `The patient wants to move their ${fmtDateTime(a.moving_from)} visit to the time above. It stays booked until you accept. Declining keeps it as it is.`
+              : "Requested by the patient — the time above is what they asked for. Accept it, decline it, or pick another time from the Requests card."}
+          </Notice>
+        )}
         {a.cancel_reason && <Notice tone="red">Cancelled: {a.cancel_reason}</Notice>}
 
         {mode === "reschedule" && (

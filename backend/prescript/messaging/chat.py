@@ -21,6 +21,7 @@ from ..services import appointments as booking
 from ..services.records import audit
 from . import brain, notices
 from .line import Line, Option
+from .links import form_link
 from .slots import LOOK_AHEAD_DAYS, Slot, bookable_doctors, free_slots, is_open, next_opening, session_of
 from .wording import clock, day, day_short, doctor_name, first_name, opening_hours, visit_called, visit_type_for, when, when_from
 
@@ -166,6 +167,8 @@ class Chat:
         self.tapped, self.source = message, self._source(message)
         action, _, value = message.choice.partition(":")
         handler = getattr(self, f"on_{action}", None)
+        if action != "here" and self.state.get("step") == "form":
+            self.state["step"] = None  # a button asks afresh: send a new link
         if not handler:
             return self.menu("Sorry, that button doesn't work any more. ")
         from_notice = self.source and self.source.template
@@ -205,7 +208,7 @@ class Chat:
         self.state["misses"] = 0
         if intent == "book" or (intent == "reschedule" and self.draft.get("move")):
             self._note_wishes(wish, doctors)
-            self.need_patient("book")
+            self.need_patient("book") if self.draft.get("move") else self.start_booking()
         elif intent in ("reschedule", "cancel", "my_appointments"):
             self._note_wishes(wish, doctors)
             self.my_appointments({"reschedule": "move", "cancel": "cancel_visit"}.get(intent, "visit"))
@@ -250,6 +253,8 @@ class Chat:
             book.update(part=part, time=time, start=None)
 
     def missed(self) -> None:
+        if self.state.get("step") == "form":
+            return self.on_here("")  # they're typing instead of opening the form
         misses = self.state.get("misses", 0) + 1
         if misses >= 2:
             return self.hand_over(asked=True)
@@ -300,7 +305,7 @@ class Chat:
         if len(first.split()) > 2:
             return self.route(first)  # what they wanted before we asked
         if not self.patients:
-            self.need_patient("book")
+            self.start_booking()
         elif not self.patient:
             self.ask_who()
         else:
@@ -412,6 +417,10 @@ class Chat:
         if not self._still_asking("check"):
             return
         reg, then = self.state.pop("reg"), self.state.get("then", "book")
+        self.register(reg)
+        self._carry_on(then)
+
+    def register(self, reg: dict) -> None:
         patient = Patient(
             full_name=reg["name"], email=reg["email"], sex=SEXES[reg["sex"]][1], whatsapp_number=f"+{self.chat.number}", notes=self._age_note(reg["age"]),
         )
@@ -419,7 +428,6 @@ class Chat:
         self.db.flush()
         audit(self.db, None, "patient.created", "patient", patient.id, f"{patient.full_name} registered on WhatsApp")
         self._patients, self.chat.patient_id = None, patient.id
-        self._carry_on(then)
 
     def _age_note(self, age: int) -> str:
         """The record holds a date of birth, which an age doesn't give."""
@@ -482,6 +490,38 @@ class Chat:
             rows.append(f"Directions: {self.config.maps_url}")
         self.say("\n".join(rows), [BACK, TALK])
 
+    # ---------- the web form (links.py, form.py): everything at once instead of question by question ----------
+
+    def offer_form(self, intro: str) -> bool:
+        """False when they've had the link and typed instead: carry on here."""
+        if self.state.get("step") == "form" or not bookable_doctors(self.db):
+            return False
+        draft = {k: v for k, v in self.draft.items() if v is not None}
+        self.state["step"] = "form"
+        url = form_link(self.line, self.chat.id, draft, self.patient.id if self.patient else None)
+        self.say(f"{intro}\n{url}\n\nThe link works once, for 2 hours.", [Option("here", "Answer here instead")])
+        return True
+
+    def start_booking(self) -> None:
+        full = len(self._upcoming()) + sum(not r.moves for r in self._requested()) >= MAX_UPCOMING
+        if full or not self.offer_form("Fill in the details and pick a time here:"):
+            self.need_patient("book")
+
+    def answer_form(self, text: str) -> None:
+        self.menu() if _plain(text) in ("menu", "help", "main menu") else self.route(text)
+
+    def on_here(self, _: str) -> None:
+        self.state["step"] = None
+        book = self.draft
+        if book.get("move"):
+            moving = self.appointment(book["move"])
+            if not moving:
+                return self.changed(self.db.get(Appointment, book["move"]))
+            return self.book() if book.get("day") else self._nearest_times(moving, book.get("clinic_change", False))
+        if book.get("near"):
+            return self._ask_day(near=datetime.date.fromisoformat(book["near"]))
+        self.need_patient("book")
+
     # ---------- booking (stage 2); also finds the new time when moving a visit (stage 5) ----------
 
     def book(self) -> None:
@@ -490,7 +530,7 @@ class Chat:
         book, doctors = self.draft, bookable_doctors(self.db)
         if not doctors:
             return self.hand_over(asked=True)
-        if not book.get("move") and len(self._upcoming()) + len(self._requested()) >= MAX_UPCOMING:
+        if not book.get("move") and len(self._upcoming()) + sum(not r.moves for r in self._requested()) >= MAX_UPCOMING:
             return self.hand_over(text="You already have several visits booked here, so I've passed this to our clinic team. They'll get back to you shortly.")
         if not book.get("reason"):
             return self._ask_reason()
@@ -607,7 +647,7 @@ class Chat:
             if not moving:
                 return self.changed(self.db.get(Appointment, book["move"]))
             return self.say(
-                f"Move your appointment from {when(moving.start_at)} to {when(start)}?",
+                f"Ask the clinic to move your appointment from {when(moving.start_at)} to {when(start)}?",
                 [Option("move_yes", "Yes, move it"), Option("move_no", "Keep original"), Option("another_day", "Another day")],
             )
         self.say(
@@ -634,7 +674,7 @@ class Chat:
     def on_book(self, _: str) -> None:
         self._appointment_of_notice()
         self.state = {"book": {}}
-        self.need_patient("book")
+        self.start_booking()
 
     def on_book_yes(self, _: str) -> None:
         book = self.draft
@@ -643,16 +683,18 @@ class Chat:
         claimed = self._claim_slot()
         if not claimed:
             return
-        start, doctor = claimed
+        self.send_request(book["reason"], *claimed)
+
+    def send_request(self, reason: str, start: datetime.datetime, doctor: Doctor, key: Optional[str] = None) -> None:
         # A request for the clinic to approve (Requests on the Schedule). It holds the time (slots.free_slots).
         # Approving sends the booking confirmation (T3); declining tells the patient (notices.declined).
-        appointment = booking.book(self.db, self.patient, doctor, start, None, reason=book["reason"], source="whatsapp", requested=True)
+        appointment = booking.book(self.db, self.patient, doctor, start, None, reason=reason, source="whatsapp", requested=True)
         self.clear()
         place = ", ".join(filter(None, (self.line.clinic.name, self.config.address)))
         self.say(  # C2.7
             f"Thanks, {self.name}! We've sent your request to the clinic:\n{self._title(appointment.reason)} with {doctor_name(doctor)}\n"
             f"{when(start)}\n{place}\n\nWe'll confirm it here soon.",
-            appointment=appointment,
+            appointment=appointment, dedupe_key=key,
         )
 
     def _tell_others(self, appointment: Appointment, notify: Callable, *args) -> None:
@@ -678,7 +720,7 @@ class Chat:
         """One line per pending request, for the list of their appointments."""
         several = len(self.patients) > 1
         return "".join(
-            f"Waiting for the clinic to confirm: {f'{first_name(a.patient.full_name)}, ' if several else ''}"
+            f"Waiting for the clinic to confirm{' your new time' if a.moves else ''}: {f'{first_name(a.patient.full_name)}, ' if several else ''}"
             f"{self._title(a.reason)} with {doctor_name(a.doctor)}, {when(a.start_at)}\n"
             for a in self._requested()
         )
@@ -736,6 +778,8 @@ class Chat:
             state = ""
         elif self.appointment(a.id):
             state = f" It's now {when(a.start_at)}."
+        elif (a.cancel_reason or "").startswith(booking.MOVED):
+            state = " It's been moved."
         else:
             state = " It's cancelled." if a.status == "cancelled" else " It's over now."
         self.say(f"That appointment has changed.{state}", [Option("appointments", "My appointments"), BACK])
@@ -780,8 +824,14 @@ class Chat:
         self.state["book"] = {
             "move": a.id, "reason": a.reason or "Follow-up visit", "doctor": a.doctor_id if a.doctor and a.doctor.is_active else ANY_DOCTOR, **wishes
         }
-        if wishes.get("day"):
-            return self.book()
+        if clinic_change:
+            self.draft["clinic_change"] = True
+        sorry = "Thank you for understanding, and sorry again for the change. " if clinic_change else ""
+        if self.offer_form(f"{sorry}Pick a new time here:"):
+            return
+        self.book() if wishes.get("day") else self._nearest_times(a, clinic_change)
+
+    def _nearest_times(self, a: Appointment, clinic_change: bool) -> None:
         # When the clinic asked, the doctor can't make that day: start from the next one.
         first = a.start_at.date() + datetime.timedelta(days=1) if clinic_change else self.now.date()
         slots = [s for of_day in self._slots(first, LOOK_AHEAD_DAYS).values() for s in of_day]
@@ -797,17 +847,28 @@ class Chat:
         a = self.appointment(self.draft.get("move"))
         if not a or not self.draft.get("start"):
             return self.menu("That change is closed now. ")
-        claimed = self._claim_slot()
-        if not claimed:
-            return
-        old, length, (start, doctor) = a.start_at, a.end_at - a.start_at, claimed
-        a.start_at, a.end_at, a.doctor_id, a.status = start, start + length, doctor.id, "confirmed"
-        a.notification_results = {k: v for k, v in (a.notification_results or {}).items() if k != notices.NEW_TIME_KEY}
-        audit(self.db, None, "appointment.rescheduled", "appointment", a.id, f"By the patient on WhatsApp: {old:%Y-%m-%d %H:%M} to {start:%Y-%m-%d %H:%M}")
+        start = datetime.datetime.fromisoformat(self.draft["start"])
+        doctor = None
+        if not any(r.start_at == start for r in booking.move_requests(self.db, a)):
+            claimed = self._claim_slot()
+            if not claimed:
+                return
+            doctor = claimed[1]
+        self.send_move(a, start, doctor)
+
+    def send_move(self, a: Appointment, start: datetime.datetime, doctor: Optional[Doctor], key: Optional[str] = None) -> None:
+        # Asking for the same time again: their own request is what holds it.
+        request = next((r for r in booking.move_requests(self.db, a) if r.start_at == start), None)
+        if not request:
+            # A request, like a new booking (Requests on the Schedule). Approving moves the visit.
+            request = booking.request_move(self.db, a, doctor, start)
         self.clear()
-        reminder = " We'll send you a reminder before your visit." if self.chat.consent == "granted" else ""
-        self.say(f"All done! Your appointment is now on {when(start)}.{reminder}", appointment=a)  # C5.6
-        self._tell_others(a, booking.notify_change, "rescheduled")
+        # If the clinic asked for the change, the old time isn't one to promise.
+        stays = "" if notices.NEW_TIME_KEY in (a.notification_results or {}) else f"Until then, it stays on {when(a.start_at)}.\n\n"
+        self.say(  # C5.6
+            f"Thanks, {self.name}! We've asked the clinic to move your appointment to {when(start)}.\n{stays}We'll confirm it here soon.",
+            appointment=request, dedupe_key=key,
+        )
 
     def on_move_no(self, _: str) -> None:
         a = self.appointment(self.draft.get("move"))
@@ -951,7 +1012,10 @@ class Chat:
             return self.on_book("")
         visit, due = found
         self.state = {"book": {"reason": "Follow-up visit", "doctor": visit.doctor_id if visit.doctor and visit.doctor.is_active else ANY_DOCTOR}}
-        self._ask_day(f"{doctor_name(visit.doctor)} would like to see you around {due.day} {due:%B}. ", near=due)
+        self.draft["near"] = due.isoformat()
+        asked = f"{doctor_name(visit.doctor)} would like to see you around {due.day} {due:%B}. "
+        if not self.offer_form(f"{asked}Pick a time here:"):
+            self._ask_day(asked, near=due)
 
     def on_followup_later(self, _: str) -> None:  # C9.2
         found = self._followup()

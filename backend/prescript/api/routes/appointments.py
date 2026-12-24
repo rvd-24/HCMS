@@ -145,7 +145,7 @@ def update_appointment(
         appointment.start_at = start
         appointment.end_at = start + datetime.timedelta(minutes=minutes)
     if moved and not body.allow_overlap:
-        clash = svc.find_conflict(db, appointment.doctor_id, appointment.start_at, appointment.end_at, ignore_id=appointment.id)
+        clash = svc.find_conflict(db, appointment.doctor_id, appointment.start_at, appointment.end_at, appointment.id)
         if clash:
             raise HTTPException(status.HTTP_409_CONFLICT, f"Clashes with {clash.patient.full_name} at {clash.start_at:%H:%M}")
     for field in ("reason", "location", "notes"):
@@ -153,6 +153,7 @@ def update_appointment(
         if value is not None:
             setattr(appointment, field, value)
     if moved:
+        svc.drop_move_requests(db, appointment, "The clinic moved the visit")
         svc.audit(db, user, "appointment.rescheduled", "appointment", appointment.id, f"Now {appointment.start_at:%Y-%m-%d %H:%M}")
     db.commit()
     if moved and body.notify:

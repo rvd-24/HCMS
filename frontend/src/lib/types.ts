@@ -91,6 +91,8 @@ export interface Appointment {
   origin_visit_id: string | null;
   calendar_event_link: string | null;
   notification_results: Record<string, unknown> | null;
+  /** On a patient's request to move a booked visit: its current time. */
+  moving_from: string | null;
   notified_at: string | null;
   notes: string | null;
   checked_in_at: string | null;

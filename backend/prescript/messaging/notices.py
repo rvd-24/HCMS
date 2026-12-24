@@ -82,11 +82,18 @@ def declined(line: Line, appointment: Appointment) -> Optional[str]:
     if appointment.source != "whatsapp" or not chat or chat.consent in ("stopped", "declined") or not line.window_open(chat):
         return None
     because = f" ({appointment.cancel_reason.strip().rstrip('.')})" if (appointment.cancel_reason or "").strip() else ""
-    message = line.reply(  # C2.9
+    old = appointment.moves and line.db.get(Appointment, appointment.moves["id"])
+    if old and old.status not in ("scheduled", "confirmed"):
+        old = None
+    stays = ""
+    if old:  # asked to move a visit; unless the clinic itself can't make it, that one still stands
+        asked_by_clinic = NEW_TIME_KEY in (old.notification_results or {})
+        stays = "" if asked_by_clinic else f"Your appointment is still on {when(old.start_at)}. "
+    message = line.reply(  # C2.9, C5.11
         chat,
         f"Sorry, {first_name(appointment.patient.full_name)}, the clinic can't see you on {when(appointment.start_at)} as you asked{because}. "
-        "Would you like to pick another time?",
-        [Option("book", "Pick another time"), Option("talk_to_clinic", "Talk to the clinic")],
+        f"{stays}Would you like to pick another time?",
+        [Option(f"move:{old.id}" if old else "book", "Pick another time"), Option("talk_to_clinic", "Talk to the clinic")],
         sender="clinic", appointment=appointment,
     )
     line.db.commit()

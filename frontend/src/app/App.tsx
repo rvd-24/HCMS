@@ -15,6 +15,7 @@ import { InboxPage } from "@/features/documents/InboxPage";
 import { ReviewPage } from "@/features/documents/ReviewPage";
 import { MessagesPage } from "@/features/messages/MessagesPage";
 import { PatientDetailPage } from "@/features/patients/PatientDetailPage";
+import { PatientFormPage } from "@/features/patient-form/PatientFormPage";
 import { PatientsPage } from "@/features/patients/PatientsPage";
 import { useAuth } from "@/lib/auth";
 import { AppLayout } from "./AppLayout";
@@ -40,6 +41,7 @@ export function App() {
       <Route path="/welcome" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignUpPage />} />
+      <Route path="/f" element={<PatientFormPage />} />
       <Route
         element={
           <RequireAuth>

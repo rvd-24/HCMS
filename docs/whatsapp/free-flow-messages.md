@@ -257,6 +257,24 @@ Then the PDF, if the clinic has uploaded one. Then a short last message with the
 
 ---
 
+## The web form
+
+Wherever a booking or a new time starts (after consent, "Book an appointment", "Reschedule", a follow-up), the patient first
+gets a link to fill everything in at once:
+
+**C0.1 · Form link**
+> {Fill in the details and pick a time here: | Pick a new time here: | {doctor} would like to see you around {date}. Pick a time here:}\
+> {link}\
+> \
+> The link works once, for 2 hours.
+
+[Answer here instead]
+
+Submitting it sends C2.7 (or C5.6) in the chat. **Answer here instead**, or typing instead of opening the link, carries on
+with the questions below.
+
+---
+
 ## Stage 5: The patient changes or cancels
 
 The patient can start this in three ways: a Reschedule or Cancel button on any clinic message, "My appointments" in the menu, or typing something like "can I come tomorrow instead?"
@@ -300,14 +318,22 @@ List: the 3 nearest free times · Pick another day
 *Next:* a time → C5.5. **Pick another day** → C2.3.
 
 **C5.5 · Confirm the move**
-> Move your appointment from {old day and time} to {new day and time}?
+> Ask the clinic to move your appointment from {old day and time} to {new day and time}?
 
 [Yes, move it] [Keep original]
 
-**C5.6 · Moved**
-> All done! Your appointment is now on {new day, date and time}. We'll send you a reminder the day before.
+**C5.6 · Move requested**
+> Thanks, {first name}! We've asked the clinic to move your appointment to {new day, date and time}.\
+> Until then, it stays on {old day, date and time}.\
+> \
+> We'll confirm it here soon.
 
-The old time is released and the doctor sees the change on the dashboard.
+The request appears under Requests on the Schedule. The old visit stays booked until the clinic accepts, which cancels it and sends the confirmation (T3) for the new time. If the clinic asked for the change, the "Until then" line is left out.
+
+**C5.11 · Move declined**
+> Sorry, {first name}, the clinic can't see you on {new day, date and time} as you asked. Your appointment is still on {old day, date and time}. Would you like to pick another time?
+
+[Pick another time] [Talk to the clinic]
 
 ### Cancel
 

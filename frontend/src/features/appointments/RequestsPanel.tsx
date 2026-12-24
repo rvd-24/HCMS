@@ -172,8 +172,9 @@ function RequestCard({ a, doctor, onOpen }: { a: Appointment; doctor?: ScheduleD
         </span>
         <span className={clsx("flex items-start gap-2", passed && "font-semibold text-warn")}>
           <CalendarClock className="mt-0.5 h-[15px] w-[15px] shrink-0 text-ink-faint" aria-hidden />
-          {passed ? `Asked for ${when(a.start_at)} (passed)` : `Prefers ${when(a.start_at)}`}
+          {passed ? `Asked for ${when(a.start_at)} (passed)` : a.moving_from ? `Move to ${when(a.start_at)}` : `Prefers ${when(a.start_at)}`}
         </span>
+        {a.moving_from && <span className="pl-[23px] text-ink-faint">Now booked for {when(a.moving_from)}</span>}
       </button>
 
       {form === "decline" && <DeclineForm a={a} onBack={() => setForm(null)} />}

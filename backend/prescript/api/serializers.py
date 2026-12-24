@@ -83,6 +83,7 @@ def appointment_out(a: Appointment) -> dict:
         "origin_visit_id": a.origin_visit_id,
         "calendar_event_link": a.calendar_event_link,
         "notification_results": a.notification_results,
+        "moving_from": a.moves["start_at"] if a.moves and a.status == "requested" else None,
         "notified_at": _iso(a.notified_at),
         "notes": a.notes,
         "checked_in_at": _iso(a.checked_in_at),

@@ -11,43 +11,32 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 from ..config import get_settings
+from ..prompts import PROMPTS
+
+_PROMPTS = PROMPTS["extraction"]
+_FIELDS, _NEXT = _PROMPTS["fields"], _PROMPTS["next_visit_fields"]
 
 
 class NextVisit(BaseModel):
-    date: str = Field(description="Next visit date in YYYY-MM-DD format")
-    time: str = Field(description="Next visit time in 24-hour HH:MM format")
-    reason: Optional[str] = Field(default=None, description="Reason or purpose of the next visit")
-    location: Optional[str] = Field(default=None, description="Clinic/hospital name or address for the next visit, if mentioned")
+    date: str = Field(description=_NEXT["date"])
+    time: str = Field(description=_NEXT["time"])
+    reason: Optional[str] = Field(default=None, description=_NEXT["reason"])
+    location: Optional[str] = Field(default=None, description=_NEXT["location"])
 
 
 class PrescriptionSummary(BaseModel):
-    patient_id: Optional[str] = Field(default=None, description="Patient ID / MRN, if printed on the prescription")
-    patient_name: Optional[str] = Field(default=None, description="Name of the patient")
-    doctor_name: Optional[str] = Field(default=None, description="Name of the prescribing doctor")
-    clinic_name: Optional[str] = Field(default=None, description="Clinic/hospital name or address where this visit took place, if mentioned")
+    patient_id: Optional[str] = Field(default=None, description=_FIELDS["patient_id"])
+    patient_name: Optional[str] = Field(default=None, description=_FIELDS["patient_name"])
+    doctor_name: Optional[str] = Field(default=None, description=_FIELDS["doctor_name"])
+    clinic_name: Optional[str] = Field(default=None, description=_FIELDS["clinic_name"])
     diagnosis: Optional[str] = Field(
         default=None,
-        description=(
-            "ONLY the clinical diagnosis/condition/findings themselves, as a clean clinical statement — "
-            "e.g. 'Working length determined 11 & 25mm; BMP done to file #25; temporary dressing placed.' "
-            "Read every section (chief complaint, exam findings, assessment, impression, procedure notes), "
-            "not just text literally labeled 'Diagnosis' — but write out only the clinical content itself. "
-            "Do NOT narrate the extraction: no 'handwritten notes appear to read', 'the image shows', 'there "
-            "is also a note that says', document-type descriptions (that belongs in summary, not here), or "
-            "sentences hedging about legibility. If a specific word is illegible, either omit it or tag just "
-            "that word '(unclear)' — don't write a sentence explaining what might be unclear. Only leave this "
-            "null if the image truly contains no clinical content at all (e.g. it's purely an appointment slip)."
-        ),
-    )
-    medications: List[str] = Field(default_factory=list, description="Prescribed medications with dosage")
+        description=_FIELDS["diagnosis"])
+    medications: List[str] = Field(default_factory=list, description=_FIELDS["medications"])
     summary: str = Field(
-        description=(
-            "A concise 1-2 sentence summary, written after you've extracted the detailed diagnosis above — "
-            "condense that detail here rather than re-reading the image independently."
-        )
-    )
-    visit_date: Optional[str] = Field(default=None, description="Date this prescription/visit was issued, in YYYY-MM-DD format if determinable from the image")
-    next_visit: Optional[NextVisit] = Field(default=None, description="Details of the next scheduled visit, if mentioned")
+        description=_FIELDS["summary"])
+    visit_date: Optional[str] = Field(default=None, description=_FIELDS["visit_date"])
+    next_visit: Optional[NextVisit] = Field(default=None, description=_FIELDS["next_visit"])
 
 
 class ExtractionNotConfigured(RuntimeError):
@@ -84,28 +73,6 @@ def _image_data_url(image_path: str) -> str:
     return f"data:image/{ext};base64,{image_data}"
 
 
-EXTRACTION_PROMPT = (
-    "Read this prescription image carefully, including all handwritten notes — not just "
-    "printed/typed fields. First, work through the clinical content in detail: chief "
-    "complaint, exam findings, assessment/impression, and any procedure notes. Diagnostic "
-    "information is often embedded in freeform clinical notes without an explicit 'Diagnosis:' "
-    "label — look for it there too, and don't leave diagnosis null just because there's no "
-    "such label. Put ONLY the clinical findings themselves into the diagnosis field, written as "
-    "a plain clinical statement — not a description of what you're reading. Do not write things "
-    "like 'handwritten notes appear to read', 'the image shows', or sentences explaining that "
-    "something is hard to read; if a word is illegible, either skip it or tag just that word "
-    "'(unclear)'. Then write the concise summary from that detail. Also extract the patient "
-    "name, patient ID, doctor name, clinic/hospital name, medications, the date this visit/"
-    "prescription was issued (visit_date), and next visit date/time/reason/location if mentioned."
-)
-
-EXTRA_PAGES_PROMPT = (
-    " The following image(s) are additional pages of this SAME case sheet (e.g. the reverse "
-    "side) — read them together as one document, not as separate visits; combine medications "
-    "and clinical content from all pages into the single result."
-)
-
-
 def generate_prescription_summary(image_path: str, extra_image_paths: Optional[List[str]] = None) -> PrescriptionSummary:
     """extra_image_paths: additional pages of the SAME case sheet (e.g. the
     backside) to read together with image_path as one document — not separate
@@ -114,7 +81,7 @@ def generate_prescription_summary(image_path: str, extra_image_paths: Optional[L
     is what makes the combined result complete."""
     from langchain_core.messages import HumanMessage
 
-    text = EXTRACTION_PROMPT + (EXTRA_PAGES_PROMPT if extra_image_paths else "")
+    text = _PROMPTS["instructions"] + (f" {_PROMPTS['extra_pages']}" if extra_image_paths else "")
     content = [{"type": "text", "text": text}]
     for path in [image_path, *(extra_image_paths or [])]:
         content.append({"type": "image_url", "image_url": {"url": _image_data_url(path)}})

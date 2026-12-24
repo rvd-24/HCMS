@@ -221,6 +221,11 @@ class Appointment(ClinicOwned, Base):
     patient: Mapped[Patient] = relationship(lazy="joined")
     doctor: Mapped[Optional[Doctor]] = relationship(lazy="joined")
 
+    @property
+    def moves(self) -> Optional[dict]:
+        """On a request to move a booked visit: that visit's {"id", "start_at"}."""
+        return (self.notification_results or {}).get("moves")
+
 
 class Scan(ClinicOwned, Base):
     """A radiograph on a patient's record. The image itself is a Document (kind "scan"),

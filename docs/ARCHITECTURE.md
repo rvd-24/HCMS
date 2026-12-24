@@ -113,6 +113,13 @@ sends first) and `messaging/chat.py` (C1–C11, replies within 24 hours); both a
   holding the time) for the clinic to accept under Requests. Accepting sends T3; declining tells the patient in the chat
   (`notices.declined`), or through the general template after 24 hours. Medical questions, two misunderstandings in a
   row and urgent words go to the clinic (`chat.mode = "staff"`), shown as waiting on the Messages page.
+  Rescheduling in the chat files a request too (`svc.request_move`, linked by `notification_results["moves"]`): the
+  visit stays booked until the clinic accepts, which cancels it in favour of the request. A clinic-side move or
+  cancellation drops the pending request.
+- **The web form** (`links.py`, `form.py`, `/f` in the frontend): where a booking or move starts, the bot sends a link
+  instead of asking question by question. The token after the `#` is signed, names the chat, lasts 2 hours and works once
+  (the bot's reply takes `form:<nonce>` as its dedupe key). Submitting makes the same request the chat would, and the bot
+  replies in the chat. "Answer here instead", or typing, carries on with the questions. The address comes from the webhook URL.
 - **Notices** (`notices.py`) return `sent`, `skipped (why)` or `error: why`, shown in the appointment drawer. Only patients with
   consent `granted` get them. A patient's STOP can only be undone by their START. None go out between 11 pm and 8 am.
 - **Reminders:** a thread in each instance looks every 3 minutes (`worker.tick`). Every message claims a unique
