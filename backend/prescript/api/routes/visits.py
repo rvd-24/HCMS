@@ -59,6 +59,8 @@ def update_visit(visit_id: str, body: VisitPatch, user: User = Depends(current_u
     changes = body.model_dump(exclude_unset=True)
     if "doctor_id" in changes:
         changes["doctor_id"] = _check_doctor(db, user, changes["doctor_id"])
+    if any(key in changes and changes[key] != getattr(visit, key) for key in ("diagnosis", "summary")):
+        visit.findings = []  # the notes were corrected, so the tooth chart follows them from now on
     for key, value in changes.items():
         setattr(visit, key, value)
     audit(db, user, "visit.updated", "visit", visit.id, ", ".join(changes))

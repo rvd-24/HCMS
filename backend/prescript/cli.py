@@ -8,6 +8,7 @@
     clinics          list registered clinics; switch one off or on
     ingest           extract one prescription (+ extra pages) and record it   [was: schedule_meet.py from-image]
     process-folder   ingest every image in a folder                          [was: process_visits.py]
+    import-patients  bring in a clinic's existing patients from their case sheets and X-rays
     book             schedule a visit from existing history and notify       [was: schedule_meet.py manual]
     pharmacy         send a visit's medicines to the pharmacy                 [was: pharmacy_request.py]
 
@@ -245,6 +246,31 @@ def cmd_process_folder(args):
             _ingest(db, image, [], actor)
 
 
+def cmd_import_patients(args):
+    from sqlalchemy import select
+
+    from .db.models import Clinic
+    from .db.scope import scoped_clinic_id
+    from .services import patient_import as importer
+
+    folder = Path(args.folder).resolve()
+    if not folder.is_dir():
+        sys.exit(f"No folder at {folder}")
+    try:
+        with _db() as db:
+            clinic = db.scalar(select(Clinic).where(Clinic.id == scoped_clinic_id(db)))
+            if args.load:
+                importer.load_folder(db, clinic, folder, args.only, print)
+                return
+        drafts = importer.read_folder(folder, clinic.name, args.only, args.again)
+    except importer.ImportProblem as error:
+        sys.exit(str(error))
+    for name, draft in drafts.items():
+        print(importer.describe(name, draft))
+    print(f"\nDrafts are in {importer.drafts_dir(folder)}. Compare each with the paper, correct it there, "
+          'and set its "status" to "ready". Then run this again with --load.')
+
+
 def cmd_book(args):
     from sqlalchemy import select
 
@@ -337,6 +363,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("process-folder")
     p.add_argument("folder", nargs="?", default=str(get_settings().prescriptions_dir / "new"))
     p.set_defaults(func=cmd_process_folder)
+
+    p = sub.add_parser("import-patients")
+    p.add_argument("folder", help="holds one folder per patient")
+    p.add_argument("--load", action="store_true", help="save the drafts marked ready (without it: read the files and write drafts)")
+    p.add_argument("--only", action="append", metavar="PATIENT_FOLDER", help="just this patient (repeatable)")
+    p.add_argument("--again", action="store_true", help="read again, replacing drafts that aren't loaded yet and any edits in them")
+    p.set_defaults(func=cmd_import_patients)
 
     p = sub.add_parser("book")
     p.add_argument("--patient-id", required=True, help="patient ID / MRN")

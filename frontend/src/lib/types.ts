@@ -155,6 +155,8 @@ export interface Visit {
   summary: string | null;
   next_visit_note: NextVisit | null;
   documents: DocumentRecord[];
+  /** Per tooth, from an imported record. Empty for other visits: the tooth chart reads their notes. */
+  findings: { tooth: number; status: import("./teeth").ToothStatus; planned: boolean; text: string }[];
   created_at: string;
 }
 

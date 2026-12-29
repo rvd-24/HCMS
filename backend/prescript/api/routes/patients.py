@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ...db import get_db
-from ...db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Patient, User, Visit
+from ...db.models import ACTIVE_APPOINTMENT_STATUSES, Appointment, Patient, PatientPaperId, User, Visit
 from ...messaging import notices
 from ...messaging.line import patient_consent, record_consent
 from ...pipeline.history import build_history_pdf
@@ -59,7 +59,8 @@ def list_patients(
         ))
     if q:
         like = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Patient.full_name.ilike(like), Patient.mrn.ilike(like), Patient.phone_number.ilike(like), Patient.email.ilike(like)))
+        stmt = stmt.where(or_(Patient.full_name.ilike(like), Patient.mrn.ilike(like), Patient.phone_number.ilike(like), Patient.email.ilike(like),
+                              Patient.id.in_(select(PatientPaperId.patient_id).where(PatientPaperId.number.ilike(like)))))
     total = db.scalar(select(func.count()).select_from(stmt.subquery()))
     patients = list(db.scalars(stmt.order_by(Patient.full_name).limit(limit).offset(offset)))
     stats = _patient_stats(db, [p.id for p in patients])

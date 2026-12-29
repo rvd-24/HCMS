@@ -106,18 +106,19 @@ List (*clinic to confirm the options*): Tooth pain · Check-up or cleaning · Br
 ### Returning patient
 
 **C1.8 · Known number, one patient**
-> Hi {first name}, welcome back to Dr. Rajeev Dental Clinic! How can we help?
+> Welcome back, {first name}! 👋 What would you like to do?
 
-Then the main menu (C1.11).
+With the main menu (C1.11). *When:* they greet us after more than 24 hours without writing. If they ask to book instead, "Welcome back,
+{first name}! 👋" starts the form link message (C0.1). Their name is left out when several patients share the number.
 
 If the clinic has no consent on record for this number (for example, a patient registered before WhatsApp was set up), C1.1 is shown first. Once they agree, they go straight to the menu without re-entering their details.
 
 **C1.9 · Known number, several patients** (a family sharing one phone)
 > Hi! Who is this for?
 
-List: {each patient on this number} · Someone new
+List: {each patient on this number} · Add a new patient
 
-*Next:* a patient → main menu (C1.11) for that patient. **Someone new** → C1.2 to register them.
+*Next:* a patient → main menu (C1.11) for that patient, or on with the booking. **Add a new patient** → C1.2 to register them.
 
 ### Correcting details
 
@@ -269,6 +270,10 @@ gets a link to fill everything in at once:
 > 👉 {link}\
 > \
 > This link is just for you and works for 2 hours.
+
+*To a patient we already know, the second line is:* Tell us what the visit is for and pick a time that suits you. It takes about a minute.
+*When several patients share the number:* Choose who the visit is for and pick a time that suits you. It takes about a minute. The form
+then lists them, with "Add a new patient" at the end.
 
 *For a new time, the first lines are:* Let's find you a new time. 🗓️ Your visit is on {day, date and time} for now. Pick what suits you better:
 

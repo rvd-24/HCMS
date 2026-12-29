@@ -122,8 +122,8 @@ class Patient(ClinicOwned, Base):
     __tablename__ = "patients"
     __table_args__ = (UniqueConstraint("clinic_id", "mrn", name="uq_patients_clinic_mrn"),)
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
-    # The hospital's patient ID / MRN as printed on prescriptions (e.g.
-    # KIMS22512260127) — the key treatment history is linked by.
+    # The hospital's patient ID / MRN as printed on prescriptions (e.g. KIMS22512260127), or one
+    # we made up (db/patient_id.py) — the key treatment history is linked by.
     mrn: Mapped[Optional[str]] = mapped_column(String(64))
     full_name: Mapped[str] = mapped_column(String(200))
     email: Mapped[Optional[str]] = mapped_column(String(320))
@@ -136,6 +136,16 @@ class Patient(ClinicOwned, Base):
     address: Mapped[Optional[str]] = mapped_column(Text)
     notes: Mapped[Optional[str]] = mapped_column(Text)
     created_at: Mapped[datetime.datetime] = mapped_column(DateTime, default=now)
+
+
+class PatientPaperId(ClinicOwned, Base):
+    """The number on an imported patient's paper record. They have a new ID here, but the clinic's
+    case sheets still carry this one, so uploads are matched on it too."""
+    __tablename__ = "patient_paper_ids"
+    __table_args__ = (UniqueConstraint("clinic_id", "number", name="uq_patient_paper_ids_number"),)
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    patient_id: Mapped[str] = mapped_column(ForeignKey("patients.id"), index=True)
+    number: Mapped[str] = mapped_column(String(64))
 
 
 class Visit(ClinicOwned, Base):
@@ -162,6 +172,26 @@ class Visit(ClinicOwned, Base):
     documents: Mapped[List["Document"]] = relationship(
         back_populates="visit", order_by="Document.sort_order", foreign_keys="Document.visit_id"
     )
+    findings: Mapped[List["ToothFinding"]] = relationship(
+        order_by="ToothFinding.sort_order", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+# Same names as ToothStatus in frontend/src/lib/teeth.ts.
+TOOTH_STATUSES = ("implant", "missing", "crown", "rct", "filled", "caries", "noted")
+
+
+class ToothFinding(ClinicOwned, Base):
+    """How one tooth stood at the end of a visit, or what it still needed. Imported records have
+    these; for other visits the tooth chart reads the notes instead."""
+    __tablename__ = "tooth_findings"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    visit_id: Mapped[str] = mapped_column(ForeignKey("visits.id"), index=True)
+    tooth: Mapped[int] = mapped_column(Integer)  # FDI
+    status: Mapped[str] = mapped_column(String(20))
+    planned: Mapped[bool] = mapped_column(Boolean, default=False)  # still to be done, or not finished
+    text: Mapped[str] = mapped_column(String(500))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Document(ClinicOwned, Base):

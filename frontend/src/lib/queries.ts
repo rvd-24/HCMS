@@ -344,7 +344,8 @@ export const useNotifications = () =>
   useQuery({
     queryKey: keys.notifications,
     queryFn: () => api.get<{ unread: number; items: PatientNotification[] }>("/notifications"),
-    refetchInterval: 20_000,
+    refetchInterval: 5_000,
+    staleTime: 0, // coming back to the browser tab always checks, however recent the last look
   });
 export const useMarkNotificationsSeen = () => useMutation({ mutationFn: (id: number) => api.post("/notifications/seen", { id }) });
 export const useChats = () =>

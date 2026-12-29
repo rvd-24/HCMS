@@ -137,7 +137,7 @@ function PatientForm({ patient, onClose, onSaved, onDelete }: { patient?: Patien
           <Field label="Full name">
             <Input required value={form.full_name} onChange={set("full_name")} />
           </Field>
-          <Field label="Patient ID / MRN" hint="As printed on the hospital's prescriptions">
+          <Field label="Patient ID / MRN" hint={patient ? undefined : "Leave blank and one is made for you"}>
             <Input value={form.mrn} onChange={set("mrn")} placeholder="e.g. KIMS22512260127" />
           </Field>
           <Field label="Date of birth">

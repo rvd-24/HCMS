@@ -257,7 +257,7 @@ export function ReviewPage() {
                       <Field label="Full name">
                         <Input value={newPatient.full_name} onChange={(e) => setNewPatient({ ...newPatient, full_name: e.target.value })} />
                       </Field>
-                      <Field label="Patient ID / MRN">
+                      <Field label="Patient ID / MRN" hint="Leave blank and one is made for you">
                         <Input value={newPatient.mrn} onChange={(e) => setNewPatient({ ...newPatient, mrn: e.target.value })} />
                       </Field>
                       <Field label="Email" hint="For appointment invites">

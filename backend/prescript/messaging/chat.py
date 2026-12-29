@@ -28,6 +28,7 @@ from .wording import clock, day, day_short, doctor_name, first_name, opening_hou
 TOO_CLOSE = datetime.timedelta(hours=2)
 STATE_LASTS = datetime.timedelta(hours=12)  # an unfinished booking from yesterday isn't picked up again
 STAFF_LASTS = datetime.timedelta(hours=24)  # the bot takes over again after this long without a message
+BACK_AFTER = datetime.timedelta(hours=24)  # a registered patient silent for this long is welcomed back
 MAX_UPCOMING = 4  # visits per number, so nobody can fill the calendar
 ANY_DOCTOR = "any"
 MEDIA = "media"  # WhatsAppMessage.choice of a photo, voice note or file
@@ -41,6 +42,7 @@ NOT_A_NAME = re.compile(
     r"\b(hi|hello|hey|yes|no|ok|okay|book\w*|appointments?|cancel\w*|timings?|doctor|clinic|help|want|need|please|thanks?|pain|tooth|when|what|how)\b",
     re.IGNORECASE,
 )
+GOODBYE = re.compile(r"\b(thanks?|thank you|thx|bye|goodbye|good ?night|ok|okay)\b", re.IGNORECASE)
 
 
 def _bare(doctor: str) -> str:
@@ -61,6 +63,7 @@ class Chat:
         self.tapped: Optional[WhatsAppMessage] = None
         self.source: Optional[WhatsAppMessage] = None  # the message whose button was tapped
         self._patients: Optional[List[Patient]] = None
+        self.back = False  # a registered patient's first message in a while
 
     # ---------- basics ----------
 
@@ -97,6 +100,12 @@ class Chat:
         """The visit being booked or moved."""
         return self.state.setdefault("book", {})
 
+    def welcome_back(self) -> str:
+        """Empty unless they've been away. With several patients on the number, we don't know who's writing."""
+        if not self.back:
+            return ""
+        return f"Welcome back, {first_name(self.patient.full_name)}! 👋 " if self.patient else "Welcome back! 👋 "
+
     def clear(self) -> None:
         self.state = {}
 
@@ -110,6 +119,7 @@ class Chat:
                 self.chat.patient_id = None
         if self.chat.mode == "staff" and (quiet_for is None or quiet_for > STAFF_LASTS):
             self.chat.mode = "bot"
+        self.back = bool(self.patients) and quiet_for is not None and quiet_for > BACK_AFTER
         self._respond(message)
         self.chat.state = self.state
 
@@ -220,7 +230,8 @@ class Chat:
         elif intent == "clinic_info":
             self.say(wish.answer, [BACK, TALK]) if wish.answer else self.on_info()
         elif intent == "small_talk":
-            self.menu(f"{wish.answer.strip()} " if wish.answer else f"Hi {self.name}! ")
+            back = "" if GOODBYE.search(text) else self.welcome_back()
+            self.menu(back or (f"{wish.answer.strip()} " if wish.answer else f"Hi {self.name}! "))
         elif intent == "stop_messages":
             self.stop()
         else:
@@ -324,7 +335,7 @@ class Chat:
     def ask_who(self, then: str = "menu") -> None:  # C1.9
         self.state.update(then=then, step=None)
         people = [Option(f"who:{p.id}", p.full_name[:24]) for p in self.patients[:9]]
-        self.say("Who is this for?", [*people, Option("who:new", "Someone new")])
+        self.say("Who is this for?", [*people, Option("who:new", "Add a new patient")])
 
     def on_who(self, value: str) -> None:
         then = self.state.get("then", "menu")
@@ -504,8 +515,13 @@ class Chat:
 
     def start_booking(self) -> None:
         full = len(self._upcoming()) + sum(not r.moves for r in self._requested()) >= MAX_UPCOMING
+        # What the form asks first: it knows the details of whoever is registered on this number.
+        if self.patient:
+            ask = "Tell us what the visit is for"
+        else:
+            ask = "Choose who the visit is for" if self.patients else "Add your details"
         if full or not self.offer_form(
-            f"Let's book your visit to {self.line.clinic.name}! 🗓️\nAdd your details and pick a time that suits you. It takes about a minute."
+            f"{self.welcome_back()}Let's book your visit to {self.line.clinic.name}! 🗓️\n{ask} and pick a time that suits you. It takes about a minute."
         ):
             self.need_patient("book")
 

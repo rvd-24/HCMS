@@ -4,7 +4,9 @@ from typing import List, NamedTuple
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from ..db.models import Appointment, Document, Patient, PharmacyRequest, Scan, Visit, WhatsAppChat, WhatsAppMessage
+from ..db.models import (
+    Appointment, Document, Patient, PatientPaperId, PharmacyRequest, Scan, ToothFinding, Visit, WhatsAppChat, WhatsAppMessage,
+)
 
 # Outgoing WhatsApp messages that haven't gone yet. Their keys start "<kind>:<id>" (messaging/notices.py).
 _WAITING = ("queued", "held")
@@ -66,6 +68,8 @@ def delete_patient(db: Session, patient: Patient) -> Removal:
     db.execute(delete(PharmacyRequest).where(or_(PharmacyRequest.patient_id == pid, PharmacyRequest.visit_id.in_(visit_ids))))
     db.execute(delete(Document).where(Document.id.in_(document_ids)))
     db.execute(delete(Appointment).where(Appointment.id.in_(appointment_ids)))
+    db.execute(delete(ToothFinding).where(ToothFinding.visit_id.in_(visit_ids)))
+    db.execute(delete(PatientPaperId).where(PatientPaperId.patient_id == pid))
     db.execute(delete(Visit).where(Visit.id.in_(visit_ids)))
     db.delete(patient)
     db.flush()

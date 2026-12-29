@@ -173,7 +173,7 @@ export function PatientFormPage() {
             label="Who is this for?"
             value={person}
             onChange={setWho}
-            options={[...data.patients.map((p) => ({ value: p.id, label: p.name })), { value: NEW, label: "Someone new" }]}
+            options={[...data.patients.map((p) => ({ value: p.id, label: p.name })), { value: NEW, label: "Add a new patient" }]}
           />
         )}
 

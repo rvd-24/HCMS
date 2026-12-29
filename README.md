@@ -37,6 +37,7 @@ patients/doctors/pharmacy. Admin → Settings shows the current mode.
 | `prescript ingest <image> [--extra-page …] [--schedule]` | `schedule_meet.py from-image` |
 | `prescript book --patient-id … --date … --time …` | `schedule_meet.py manual` |
 | `prescript process-folder [dir]` | `process_visits.py` |
+| `prescript import-patients <dir> [--load]` | new: a clinic's existing patients, see docs/ARCHITECTURE.md |
 | `prescript pharmacy --visit-id …` | `pharmacy_request.py` |
 | `prescript clinics [--disable ID] [--enable ID]` | new: list clinics, lock one out or let it back in |
 

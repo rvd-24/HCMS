@@ -72,14 +72,17 @@ export function Notifications({ buttonClass }: { buttonClass: string }) {
   const button = useRef<HTMLButtonElement>(null);
 
   const unread = data?.unread ?? 0;
-  const newest = data?.items[0]?.id;
+  const newest = data && (data.items[0]?.id ?? 0); // 0: loaded, nothing yet
   const toReview = inbox?.filter((d) => d.status === "extracted" || d.status === "failed").length ?? 0;
   const toAnswer = messages?.unread ?? 0;
 
-  // A new one means the schedule on screen is out of date too.
+  // A new one means the schedule and dashboard on screen are out of date too.
   const last = useRef(newest);
   useEffect(() => {
-    if (last.current !== undefined && newest !== last.current) qc.invalidateQueries({ queryKey: keys.appointments });
+    if (last.current !== undefined && newest !== last.current) {
+      qc.invalidateQueries({ queryKey: keys.appointments });
+      qc.invalidateQueries({ queryKey: keys.dashboard });
+    }
     last.current = newest;
   }, [newest, qc]);
 

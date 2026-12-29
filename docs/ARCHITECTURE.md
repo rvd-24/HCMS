@@ -61,7 +61,25 @@ to approve" (status `requested`, which holds no slot and sends nothing until app
 Details and a 3D mouth (Bite / Teeth / Upper / Lower, FDI numbering) in the centre; picking a tooth
 shows its radiographs on the right. Scans live in the `scans` table (the image is a `Document` of kind
 `scan`): an intraoral X-ray lists the teeth it shows, an OPG shows every tooth. Below: timeline,
-appointments, medications and documents tabs.
+appointments, medications and documents tabs. The tooth chart is read from the visit notes
+(`frontend/src/lib/teeth.ts`), except for imported visits, which carry their own `tooth_findings`. Editing
+such a visit's diagnosis or summary drops its findings, and the chart follows the notes again.
+
+**Patient IDs**
+A patient saved without an ID gets `<clinic's initials>_<6 random digits>`, e.g. `DC_482913`
+(`db/patient_id.py`, on every flush). An ID that was typed or read off a prescription is kept.
+
+**Bringing in a clinic's existing patients** (command line only, `services/patient_import.py`)
+1. `prescript --clinic "Name" import-patients "<folder>"`: one subfolder per patient, holding the case sheet
+   (PDF or photos) and X-rays. The AI reads each patient's files together and writes a draft to
+   `data/imports/<folder>/<patient>.json`. Nothing is saved to the database.
+2. Someone compares each draft with the paper, corrects it, and sets `"status": "ready"`. `check` lists what the
+   record contradicts itself on. The AI misses marks now and then, so no draft is ready by itself.
+3. The same command with `--load` saves the ready ones: patient, visits, tooth findings, X-rays and case sheet
+   pages. It messages nobody, books nothing, and won't add a patient twice.
+
+Naming an X-ray after its teeth (`36.jpeg`) files it there. The number on the paper record is kept in
+`patient_paper_ids`, so later uploads and searches with it still find the patient.
 
 **File storage**
 With `PRESCRIPT_SUPABASE_URL` / `_SERVICE_KEY` / `PRESCRIPT_STORAGE_BUCKET` set, uploads go to a private

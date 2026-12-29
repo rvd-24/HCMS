@@ -58,7 +58,8 @@ export function toothRecords(visits: Visit[]): Map<number, ToothRecord> {
   const map = new Map<number, ToothRecord>();
   const sorted = [...visits].sort((a, b) => (b.visit_date ?? "").localeCompare(a.visit_date ?? ""));
   for (const v of sorted) {
-    for (const fdi of teethInText([v.diagnosis, v.summary].filter(Boolean).join(" "))) {
+    const teeth = v.findings?.length ? v.findings.map((f) => f.tooth) : teethInText([v.diagnosis, v.summary].filter(Boolean).join(" "));
+    for (const fdi of teeth) {
       const position = chartPosition(fdi);
       const rec = map.get(position) ?? { fdi, position, visits: [] };
       if (!rec.visits.includes(v)) rec.visits.push(v);
@@ -135,21 +136,32 @@ function findingsIn(text: string, date: string | null): [number, ToothFinding][]
   return out;
 }
 
+/** An imported visit's own findings say how each tooth stood when it ended, so what was done comes
+ *  before what is left to do, and the last step left first: the next step is the one that shows. */
+function recordedFindings(v: Visit): [number, ToothFinding][] {
+  const order = (f: Visit["findings"][number]) => (f.planned ? 10 - TOOTH_STATUS[f.status].rank : 0);
+  return [...v.findings].sort((a, b) => order(a) - order(b)).map((f) => [f.tooth, { date: v.visit_date, status: f.status, planned: f.planned, text: f.text }]);
+}
+
 /** Status of every tooth named in the notes, keyed by chart position, built oldest visit first. */
 export function toothChart(visits: Visit[]): Map<number, ToothChartEntry> {
   const chart = new Map<number, ToothChartEntry>();
+  const left = new Map<number, ToothStatus[]>(); // work still to do per tooth, the next step last
   const sorted = [...visits].sort((a, b) => (a.visit_date ?? "").localeCompare(b.visit_date ?? "") || a.created_at.localeCompare(b.created_at));
   for (const v of sorted) {
-    for (const [fdi, f] of findingsIn([v.diagnosis, v.summary].filter(Boolean).join(". "), v.visit_date)) {
+    const findings = v.findings?.length ? recordedFindings(v) : findingsIn([v.diagnosis, v.summary].filter(Boolean).join(". "), v.visit_date);
+    for (const [fdi, f] of findings) {
       const pos = chartPosition(fdi);
       const e = chart.get(pos) ?? { status: "noted" as ToothStatus, since: null, planned: null, findings: [] };
       // The diagnosis and the AI summary often say the same thing; keep one finding per kind per visit.
       if (!e.findings.some((x) => x.date === f.date && x.status === f.status && x.planned === f.planned)) e.findings.push(f);
-      if (f.planned) e.planned = f.status;
+      const todo = left.get(pos) ?? [];
+      if (f.planned) left.set(pos, v.findings?.length ? [...todo.filter((s) => s !== f.status), f.status] : [f.status]);
       else {
         if (TOOTH_STATUS[f.status].rank > TOOTH_STATUS[e.status].rank) [e.status, e.since] = [f.status, f.date];
-        if (e.planned && (e.planned === f.status || e.planned === "noted") && f.status !== "noted") e.planned = null;
+        if (f.status !== "noted") left.set(pos, todo.filter((s) => s !== f.status && s !== "noted"));
       }
+      e.planned = left.get(pos)?.at(-1) ?? null;
       chart.set(pos, e);
     }
   }

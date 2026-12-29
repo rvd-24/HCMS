@@ -5,7 +5,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from ..config import get_settings
-from . import scope
+from . import patient_id, scope
 from .models import Base
 
 settings = get_settings()
@@ -38,6 +38,7 @@ if _is_sqlite:
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 scope.install(SessionLocal)
+patient_id.install(SessionLocal)
 
 
 def _check_migrated() -> None:

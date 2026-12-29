@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db.models import Doctor, Patient
+from ..db.models import Doctor, Patient, PatientPaperId
 from ..pipeline.text import display_name, normalize_person_name
 
 
@@ -33,7 +33,9 @@ def remember_doctor_alias(doctor: Doctor, raw_name: Optional[str]) -> None:
 def find_patient_by_mrn(db: Session, mrn: Optional[str]) -> Optional[Patient]:
     if not mrn:
         return None
-    return db.scalar(select(Patient).where(Patient.mrn == mrn.strip()))
+    return db.scalar(select(Patient).where(Patient.mrn == mrn.strip())) or db.scalar(
+        select(Patient).join(PatientPaperId, PatientPaperId.patient_id == Patient.id).where(PatientPaperId.number == mrn.strip())
+    )
 
 
 def clean_patient_name(name: Optional[str]) -> Optional[str]:

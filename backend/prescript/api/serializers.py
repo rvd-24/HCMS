@@ -139,6 +139,7 @@ def visit_out(v: Visit) -> dict:
         "summary": v.summary,
         "next_visit_note": v.next_visit_note,
         "documents": [document_out(d) for d in v.documents],
+        "findings": [{"tooth": f.tooth, "status": f.status, "planned": f.planned, "text": f.text} for f in v.findings],
         "created_at": _iso(v.created_at),
     }
 
