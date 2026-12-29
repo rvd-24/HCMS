@@ -58,8 +58,8 @@ consultation → Complete → patient profile with the full cross-doctor history
 to approve" (status `requested`, which holds no slot and sends nothing until approved).
 
 **Patient profile**
-Details and a 3D mouth (Bite / Teeth / Upper / Lower, FDI numbering) in the centre; picking a tooth
-shows its radiographs on the right. Scans live in the `scans` table (the image is a `Document` of kind
+Details and a 3D mouth (Bite / Teeth / Upper / Lower, FDI numbering) in the centre; the Scans card
+lists all the patient's radiographs, and picking a tooth opens its own. Scans live in the `scans` table (the image is a `Document` of kind
 `scan`): an intraoral X-ray lists the teeth it shows, an OPG shows every tooth. Below: timeline,
 appointments, medications and documents tabs. The tooth chart is read from the visit notes
 (`frontend/src/lib/teeth.ts`), except for imported visits, which carry their own `tooth_findings`. Editing

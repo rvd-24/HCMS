@@ -1,6 +1,5 @@
-// Scans card on the patient profile: the radiographs for the tooth picked on the chart.
-// An intraoral X-ray is filed against the teeth it shows; an OPG shows the whole mouth, so it
-// appears for every tooth.
+// Scans card on the patient profile: all of the patient's radiographs, whichever tooth is picked.
+// Picking a tooth on the chart opens its X-ray; an OPG shows the whole mouth.
 import clsx from "clsx";
 import { format } from "date-fns";
 import { Expand, ImagePlus, ScanLine, Trash2, Upload } from "lucide-react";
@@ -12,7 +11,7 @@ import { Modal } from "@/components/ui/overlays";
 import { Badge, Button, Card, CardHeader, Field, Input, Notice, Segmented, Spinner } from "@/components/ui/primitives";
 import { fmtDate } from "@/lib/format";
 import { useDeleteScan, usePatientScans, useUploadScan } from "@/lib/queries";
-import { chartPosition, isTooth, toothName } from "@/lib/teeth";
+import { chartPosition, isTooth } from "@/lib/teeth";
 import type { Scan, ScanKind } from "@/lib/types";
 
 const KIND: Record<ScanKind, { label: string; long: string }> = {
@@ -75,7 +74,7 @@ function UploadScanModal({ patientId, tooth, onClose }: { patientId: string; too
       open
       onClose={onClose}
       title="Add scan"
-      description="An intraoral X-ray is filed against the teeth it shows; an OPG appears for every tooth."
+      description="An intraoral X-ray is filed against the teeth it shows; an OPG covers every tooth."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -141,14 +140,11 @@ export function ScansPanel({ patientId, tooth }: { patientId: string; tooth: num
   const [adding, setAdding] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // The tooth's own X-rays first (newest first), then the full-mouth OPGs.
-  const forTooth = useMemo(() => {
-    const all = (data ?? []).filter((s) => tooth === null || shows(s, tooth));
-    return [...all.filter((s) => s.kind === "xray"), ...all.filter((s) => s.kind === "opg")];
-  }, [data, tooth]);
-  const list = filter === "all" ? forTooth : forTooth.filter((s) => s.kind === filter);
-  const active = list.find((s) => s.id === activeId) ?? list[0];
-  const count = (k: ScanKind) => forTooth.filter((s) => s.kind === k).length;
+  // X-rays first (newest first), then the full-mouth OPGs.
+  const all = useMemo(() => [...(data ?? []).filter((s) => s.kind === "xray"), ...(data ?? []).filter((s) => s.kind === "opg")], [data]);
+  const list = filter === "all" ? all : all.filter((s) => s.kind === filter);
+  const active = list.find((s) => s.id === activeId) ?? list.find((s) => tooth !== null && shows(s, tooth)) ?? list[0];
+  const count = (k: ScanKind) => all.filter((s) => s.kind === k).length;
 
   useEffect(() => {
     setActiveId(null);
@@ -160,7 +156,7 @@ export function ScansPanel({ patientId, tooth }: { patientId: string; tooth: num
       <CardHeader
         icon={ScanLine}
         title="Scans"
-        subtitle={tooth !== null ? `Tooth ${tooth} · ${toothName(tooth)}` : "All teeth. Pick a tooth on the chart to narrow this down."}
+        subtitle="Every X-ray and OPG on file. Pick a tooth on the chart to open its X-ray."
         actions={
           <Button size="sm" icon={Upload} onClick={() => setAdding(true)}>
             Add scan
@@ -173,7 +169,7 @@ export function ScansPanel({ patientId, tooth }: { patientId: string; tooth: num
           value={filter}
           onChange={setFilter}
           options={[
-            { value: "all", label: "All", count: forTooth.length },
+            { value: "all", label: "All", count: all.length },
             { value: "xray", label: "X-ray", count: count("xray") },
             { value: "opg", label: "OPG", count: count("opg") },
           ]}
@@ -188,8 +184,8 @@ export function ScansPanel({ patientId, tooth }: { patientId: string; tooth: num
             <span className="grid h-[52px] w-[52px] place-items-center rounded-2xl bg-brand-50 text-brand-700">
               <ScanLine className="h-6 w-6" />
             </span>
-            <h3 className="font-display text-lg font-semibold text-ink">{tooth !== null ? `No scans of tooth ${tooth} yet` : "No scans on file yet"}</h3>
-            <p className="max-w-[42ch] text-sm text-ink-soft">Add an intraoral X-ray of this tooth, or an OPG of the whole mouth.</p>
+            <h3 className="font-display text-lg font-semibold text-ink">No scans on file yet</h3>
+            <p className="max-w-[42ch] text-sm text-ink-soft">Add an intraoral X-ray, or an OPG of the whole mouth.</p>
             <Button size="sm" variant="secondary" icon={Upload} onClick={() => setAdding(true)}>
               Choose a file
             </Button>
