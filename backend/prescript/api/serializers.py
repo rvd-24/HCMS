@@ -1,11 +1,13 @@
 """DB row -> JSON shapes returned by the API. Kept in one place so the
 frontend types (frontend/src/lib/types.ts) have a single source to mirror."""
+import datetime
 from typing import Optional
 
 from ..security import NO_PASSWORD
 from ..db.models import (
     Appointment, AuditEvent, Doctor, Document, Patient, PharmacyRequest, Scan, User, Visit, WhatsAppChat, WhatsAppMessage,
 )
+from ..services.patients import age_on
 
 
 def _iso(value) -> Optional[str]:
@@ -61,6 +63,7 @@ def patient_out(p: Patient, **extra) -> dict:
         "slack_user_id": p.slack_user_id,
         "teams_upn": p.teams_upn,
         "date_of_birth": _iso(p.date_of_birth),
+        "age": age_on(p, datetime.date.today()),
         "sex": p.sex,
         "address": p.address,
         "notes": p.notes,

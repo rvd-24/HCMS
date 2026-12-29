@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db.models import (
-    TOOTH_STATUSES, Clinic, Doctor, Document, Patient, PatientPaperId, Scan, ToothFinding, Visit,
+    TOOTH_STATUSES, Clinic, Doctor, Document, Patient, PatientPaperId, Scan, ToothFinding, Visit, is_tooth,
 )
 from ..pipeline.case_records import CaseRecord, read_case_record
 from ..pipeline.text import valid_iso_date
@@ -115,13 +115,6 @@ def filename_teeth(name: str) -> List[int]:
     stem = Path(name).stem.strip()
     teeth = [int(n) for n in re.findall(r"\d{2}", stem)] if _FILENAME_TEETH.fullmatch(stem) else []
     return teeth if all(map(is_tooth, teeth)) else []
-
-
-def is_tooth(n) -> bool:
-    if not isinstance(n, int):
-        return False
-    quadrant, position = divmod(n, 10)
-    return (1 <= quadrant <= 4 and 1 <= position <= 8) or (5 <= quadrant <= 8 and 1 <= position <= 5)
 
 
 # ---------- reading ----------

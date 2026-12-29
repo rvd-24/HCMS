@@ -11,7 +11,7 @@ import { Modal } from "@/components/ui/overlays";
 import { Badge, Button, Card, CardHeader, Field, Input, Notice, Segmented, Spinner } from "@/components/ui/primitives";
 import { fmtDate } from "@/lib/format";
 import { useDeleteScan, usePatientScans, useUploadScan } from "@/lib/queries";
-import { chartPosition, isTooth } from "@/lib/teeth";
+import { chartPosition, parseTeeth } from "@/lib/teeth";
 import type { Scan, ScanKind } from "@/lib/types";
 
 const KIND: Record<ScanKind, { label: string; long: string }> = {
@@ -56,12 +56,16 @@ function UploadScanModal({ patientId, tooth, onClose }: { patientId: string; too
 
   const submit = () => {
     if (!file) return setError("Choose the scan image");
-    const numbers = teeth.split(/[\s,;]+/).filter(Boolean);
-    const bad = numbers.find((n) => !/^\d{2}$/.test(n) || !isTooth(Number(n)));
-    if (kind === "xray" && (!numbers.length || bad)) return setError(bad ? `${bad} isn't an FDI tooth number (11–48)` : "Say which teeth the X-ray shows");
+    let numbers: number[] = [];
+    try {
+      if (kind === "xray") numbers = parseTeeth(teeth);
+    } catch (e) {
+      return setError((e as Error).message);
+    }
+    if (kind === "xray" && !numbers.length) return setError("Say which teeth the X-ray shows");
     setError(null);
     upload.mutate(
-      { patientId, file, kind, teeth: kind === "xray" ? numbers.map(Number) : [], takenOn: takenOn || undefined, note: note.trim() || undefined },
+      { patientId, file, kind, teeth: numbers, takenOn: takenOn || undefined, note: note.trim() || undefined },
       {
         onSuccess: () => (toast.success(`${KIND[kind].label} added`), onClose()),
         onError: (e) => setError(e.message),

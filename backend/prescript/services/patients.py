@@ -1,5 +1,7 @@
-"""Deleting a patient with everything recorded about them."""
-from typing import List, NamedTuple
+"""A patient's age, and deleting a patient with everything recorded about them."""
+import datetime
+import re
+from typing import List, NamedTuple, Optional
 
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
@@ -10,6 +12,26 @@ from ..db.models import (
 
 # Outgoing WhatsApp messages that haven't gone yet. Their keys start "<kind>:<id>" (messaging/notices.py).
 _WAITING = ("queued", "held")
+
+
+# How an age without a birth date is written in a patient's notes: by the import from paper files
+# (patient_import._notes) and by the WhatsApp bot (messaging/chat.py).
+_AGE_NOTE = re.compile(r"\bAge (\d{1,3})(?: in|, told on WhatsApp on (\d{1,2})) ([A-Z][a-z]{2})[a-z]* (\d{4})")
+
+
+def age_on(patient: Patient, day: datetime.date) -> Optional[int]:
+    """From the birth date, else from the last age in the notes plus the years since."""
+    years, since = 0, patient.date_of_birth
+    if not since:
+        notes = _AGE_NOTE.findall(patient.notes or "")
+        if not notes:
+            return None
+        stated, date, month, year = notes[-1]
+        try:
+            years, since = int(stated), datetime.datetime.strptime(f"{date or 1} {month} {year}", "%d %b %Y").date()
+        except ValueError:  # edited into something that isn't a date
+            return None
+    return max(years, years + day.year - since.year - ((day.month, day.day) < (since.month, since.day)))
 
 
 class Removal(NamedTuple):

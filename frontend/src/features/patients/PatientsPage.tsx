@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PersonCell } from "@/components/domain";
 import { Avatar, Button, Card, EmptyState, PageHeader, PageLoader, Segmented } from "@/components/ui/primitives";
 import { useAuth } from "@/lib/auth";
-import { age, doctorName, fmtDate, fmtDateTime } from "@/lib/format";
+import { doctorName, fmtDate, fmtDateTime } from "@/lib/format";
 import { usePatients } from "@/lib/queries";
 import type { Patient } from "@/lib/types";
 import { PatientFormModal } from "./PatientFormModal";
@@ -15,7 +15,6 @@ const SEX: Record<string, string> = { M: "Male", F: "Female" };
 const sexLabel = (sex: string | null) => (sex ? (SEX[sex.toUpperCase()] ?? sex) : null);
 
 function PatientCard({ p }: { p: Patient }) {
-  const years = age(p.date_of_birth);
   return (
     <Link
       to={`/patients/${p.id}`}
@@ -30,7 +29,7 @@ function PatientCard({ p }: { p: Patient }) {
       </span>
       <dl className="grid grid-cols-3 gap-2">
         {[
-          ["Age", years ?? "—"],
+          ["Age", p.age ?? "—"],
           ["Visits", p.visit_count ?? 0],
           ["Last visit", p.last_visit_date ? fmtDate(p.last_visit_date, "d MMM") : "—"],
         ].map(([label, value]) => (
@@ -157,7 +156,7 @@ export function PatientsPage() {
                         <td>
                           <PersonCell name={p.full_name} sub={p.mrn ?? "No patient ID"} href={`/patients/${p.id}`} avatar={false} />
                         </td>
-                        <td className="whitespace-nowrap">{[age(p.date_of_birth) ?? "—", sexLabel(p.sex)].filter(Boolean).join(" · ")}</td>
+                        <td className="whitespace-nowrap">{[p.age ?? "—", sexLabel(p.sex)].filter(Boolean).join(" · ")}</td>
                         <td className="tabular-nums">{p.visit_count ?? 0}</td>
                         <td className="whitespace-nowrap">{p.last_visit_date ? fmtDate(p.last_visit_date, "d MMM") : "—"}</td>
                         <td>

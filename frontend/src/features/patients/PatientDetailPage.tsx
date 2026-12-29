@@ -1,4 +1,4 @@
-import { CalendarPlus, ChevronRight, FileScan, FileText, HeartPulse, Pencil, Pill, Stethoscope } from "lucide-react";
+import { CalendarPlus, ChevronRight, ClipboardPlus, FileScan, FileText, HeartPulse, Pencil, Pill, Stethoscope } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuickActions } from "@/app/QuickActions";
@@ -6,12 +6,13 @@ import { AppointmentBadge, AuthImage, MedicationChips } from "@/components/domai
 import { Avatar, Button, Card, CardHeader, EmptyState, Notice, PageLoader, Tabs } from "@/components/ui/primitives";
 import { AppointmentDrawer } from "@/features/appointments/AppointmentDrawer";
 import { useAuth } from "@/lib/auth";
-import { age, doctorName, fmtDate, fmtDateTime } from "@/lib/format";
+import { doctorName, fmtDate, fmtDateTime } from "@/lib/format";
 import { usePatient, usePatientAppointments, usePatientVisits } from "@/lib/queries";
 import { isDentalCare } from "@/lib/teeth";
 import type { Appointment, DocumentRecord, Visit } from "@/lib/types";
 import { AnatomyStage } from "./anatomy/AnatomyStage";
 import { TeethInNotes, ToothChart2D, ToothLegend, ToothPanel, useToothData } from "./anatomy/ToothChart";
+import { ConsultationModal } from "./ConsultationModal";
 import { PatientFormModal } from "./PatientFormModal";
 import { ScansPanel } from "./ScansPanel";
 import { Lightbox, VisitCard } from "./VisitCard";
@@ -42,6 +43,7 @@ export function PatientDetailPage() {
   const [tab, setTab] = useState<Tab>("timeline");
   const [chartView, setChartView] = useState<ChartView>("3d");
   const [editing, setEditing] = useState(false);
+  const [consulting, setConsulting] = useState(false);
   const [selected, setSelected] = useState<Appointment | null>(null);
   const [lightbox, setLightbox] = useState<DocumentRecord | null>(null);
 
@@ -68,7 +70,8 @@ export function PatientDetailPage() {
       />
     );
 
-  const noContact = !patient.email && !patient.whatsapp_number;
+  // Reminders go by WhatsApp and email, so a phone number alone doesn't get them.
+  const noReminders = !patient.email && !patient.whatsapp_number;
   const dental = isDentalCare(visitList, [patient.notes]);
   const firstVisit = visitList
     .map((v) => v.visit_date)
@@ -112,6 +115,9 @@ export function PatientDetailPage() {
             <Button icon={CalendarPlus} onClick={() => openBooking({ patient })}>
               Book
             </Button>
+            <Button variant="secondary" icon={ClipboardPlus} onClick={() => setConsulting(true)}>
+              Add consultation
+            </Button>
             <Button variant="secondary" icon={FileScan} onClick={() => openUpload(patient.id)}>
               Upload prescription
             </Button>
@@ -127,7 +133,7 @@ export function PatientDetailPage() {
           {[
             ["Patient ID", patient.mrn ?? "—"],
             ["Gender", SEX[patient.sex?.toUpperCase() ?? ""] ?? patient.sex ?? "—"],
-            ["Age", age(patient.date_of_birth) ?? "—"],
+            ["Age", patient.age ?? "—"],
             ["Born", fmtDate(patient.date_of_birth)],
           ].map(([label, value]) => (
             <div key={label} className="min-w-0 rounded-[14px] bg-sunk px-3.5 py-2.5">
@@ -144,9 +150,19 @@ export function PatientDetailPage() {
                 {c.label}
               </a>
             ))}
+            {noReminders && (
+              <span className="text-ink-faint">
+                No WhatsApp number or email for reminders.{" "}
+                {isAdmin && (
+                  <button type="button" onClick={() => setEditing(true)} className="font-semibold text-brand-700 underline underline-offset-[3px]">
+                    Add
+                  </button>
+                )}
+              </span>
+            )}
           </p>
         )}
-        {noContact && (
+        {contacts.length === 0 && (
           <div className="mt-3.5">
             <Notice tone="amber">
               <strong className="font-bold">No phone or email on file.</strong> Appointment reminders can’t reach this patient.{" "}
@@ -238,8 +254,8 @@ export function PatientDetailPage() {
               <EmptyState
                 icon={FileText}
                 title="No visits recorded"
-                description="Upload a prescription to start this patient's history."
-                action={<Button onClick={() => openUpload(patient.id)}>Upload prescription</Button>}
+                description="Add a consultation or upload a prescription to start this patient's history."
+                action={<Button onClick={() => setConsulting(true)}>Add consultation</Button>}
               />
             ))}
 
@@ -296,6 +312,7 @@ export function PatientDetailPage() {
         </div>
       </Card>
 
+      {consulting && <ConsultationModal patient={patient} onClose={() => setConsulting(false)} />}
       {editing && <PatientFormModal patient={patient} onClose={() => setEditing(false)} onDeleted={() => navigate("/patients", { replace: true })} />}
       {selected && <AppointmentDrawer appointmentId={selected.id} initial={selected} onClose={() => setSelected(null)} />}
       {lightbox && <Lightbox doc={lightbox} onClose={() => setLightbox(null)} />}

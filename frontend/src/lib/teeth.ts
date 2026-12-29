@@ -13,6 +13,14 @@ export function isTooth(n: number) {
   return (q >= 1 && q <= 4 && i >= 1 && i <= 8) || (q >= 5 && q <= 8 && i >= 1 && i <= 5);
 }
 
+/** Tooth numbers typed into a field ("36, 37"). Throws what to tell the user when one isn't a tooth. */
+export function parseTeeth(typed: string): number[] {
+  const parts = typed.split(/[\s,;]+/).filter(Boolean);
+  const bad = parts.find((n) => !/^\d{2}$/.test(n) || !isTooth(Number(n)));
+  if (bad) throw new Error(`${bad} isn't an FDI tooth number (11–48)`);
+  return parts.map(Number);
+}
+
 /** Where a tooth sits on the permanent chart (primary 85 → position 45). */
 export function chartPosition(n: number) {
   const q = Math.floor(n / 10);
@@ -136,7 +144,7 @@ function findingsIn(text: string, date: string | null): [number, ToothFinding][]
   return out;
 }
 
-/** An imported visit's own findings say how each tooth stood when it ended, so what was done comes
+/** Findings recorded on the visit itself say how each tooth stood when it ended, so what was done comes
  *  before what is left to do, and the last step left first: the next step is the one that shows. */
 function recordedFindings(v: Visit): [number, ToothFinding][] {
   const order = (f: Visit["findings"][number]) => (f.planned ? 10 - TOOTH_STATUS[f.status].rank : 0);

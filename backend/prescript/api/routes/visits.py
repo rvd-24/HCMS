@@ -1,14 +1,17 @@
+from typing import List
+
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...db import get_db
-from ...db.models import Doctor, PharmacyRequest, User, Visit
+from ...db.models import Doctor, PharmacyRequest, ToothFinding, User, Visit
+from ...services.clinic import current_clinic
 from ...services.documents import UploadError, save_upload
 from ...services.pharmacy import run_pharmacy_request
 from ...services.records import audit
 from ..deps import current_user, doctor_scope, get_accessible_patient
-from ..schemas import VisitIn, VisitPatch
+from ..schemas import ToothFindingIn, VisitIn, VisitPatch
 from ..serializers import document_out, pharmacy_request_out, visit_out
 
 router = APIRouter(prefix="/visits", tags=["visits"])
@@ -31,15 +34,22 @@ def _check_doctor(db: Session, user: User, doctor_id):
     return doctor_id or scope
 
 
+def _findings(rows: List[ToothFindingIn]) -> List[ToothFinding]:
+    return [ToothFinding(**row.model_dump(), sort_order=i) for i, row in enumerate(rows)]
+
+
 @router.post("", status_code=201)
 def create_visit(body: VisitIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Record a visit without a scanned document (e.g. typed notes)."""
+    """Record a consultation typed in by the doctor, without a scanned document."""
     get_accessible_patient(body.patient_id, user, db)
     doctor_id = _check_doctor(db, user, body.doctor_id)
-    visit = Visit(**{**body.model_dump(), "doctor_id": doctor_id}, created_by=user.id)
+    visit = Visit(
+        **{**body.model_dump(exclude={"findings"}), "doctor_id": doctor_id, "clinic_name": body.clinic_name or current_clinic(db).name},
+        findings=_findings(body.findings), created_by=user.id,
+    )
     db.add(visit)
     db.flush()
-    audit(db, user, "visit.created", "visit", visit.id, f"Manual visit {visit.visit_date or ''}")
+    audit(db, user, "visit.created", "visit", visit.id, f"Consultation {visit.visit_date or ''}")
     db.commit()
     db.refresh(visit)
     return visit_out(visit)
@@ -59,11 +69,11 @@ def update_visit(visit_id: str, body: VisitPatch, user: User = Depends(current_u
     changes = body.model_dump(exclude_unset=True)
     if "doctor_id" in changes:
         changes["doctor_id"] = _check_doctor(db, user, changes["doctor_id"])
-    if any(key in changes and changes[key] != getattr(visit, key) for key in ("diagnosis", "summary")):
-        visit.findings = []  # the notes were corrected, so the tooth chart follows them from now on
+    if changes.pop("findings", None) is not None:
+        visit.findings = _findings(body.findings)
     for key, value in changes.items():
         setattr(visit, key, value)
-    audit(db, user, "visit.updated", "visit", visit.id, ", ".join(changes))
+    audit(db, user, "visit.updated", "visit", visit.id, ", ".join(sorted(body.model_fields_set)))
     db.commit()
     return visit_out(visit)
 

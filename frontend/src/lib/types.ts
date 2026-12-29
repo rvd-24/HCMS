@@ -63,6 +63,8 @@ export type Consent = "unknown" | "granted" | "replies_only" | "declined" | "sto
 
 export interface Patient extends PatientBrief, Contact {
   date_of_birth: string | null;
+  /** From the birth date, else worked out from an age in the notes. */
+  age: number | null;
   sex: string | null;
   address: string | null;
   notes: string | null;
@@ -143,6 +145,14 @@ export interface DocumentRecord {
   children?: DocumentRecord[];
 }
 
+export interface VisitFinding {
+  tooth: number;
+  status: import("./teeth").ToothStatus;
+  /** Still to be done, or not finished. */
+  planned: boolean;
+  text: string;
+}
+
 export interface Visit {
   id: string;
   patient: PatientBrief;
@@ -155,8 +165,8 @@ export interface Visit {
   summary: string | null;
   next_visit_note: NextVisit | null;
   documents: DocumentRecord[];
-  /** Per tooth, from an imported record. Empty for other visits: the tooth chart reads their notes. */
-  findings: { tooth: number; status: import("./teeth").ToothStatus; planned: boolean; text: string }[];
+  /** Per tooth, typed in or from an imported record. When empty, the tooth chart reads the notes. */
+  findings: VisitFinding[];
   created_at: string;
 }
 

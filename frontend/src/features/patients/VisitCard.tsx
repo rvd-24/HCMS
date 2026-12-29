@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import { format } from "date-fns";
 import { CalendarPlus, Paperclip, Pencil, Pill, Send, Stethoscope } from "lucide-react";
 import { useRef, useState } from "react";
@@ -5,10 +6,12 @@ import { toast } from "sonner";
 import { useQuickActions } from "@/app/QuickActions";
 import { AuthImage, MedicationChips } from "@/components/domain";
 import { Modal } from "@/components/ui/overlays";
-import { Avatar, Badge, Button, Field, Textarea } from "@/components/ui/primitives";
+import { Avatar, Badge, Button, Field, Notice, Textarea } from "@/components/ui/primitives";
 import { doctorName } from "@/lib/format";
 import { useAttachDocument, usePharmacyRequests, useRequestPharmacy, useUpdateVisit } from "@/lib/queries";
+import { TOOTH_STATUS } from "@/lib/teeth";
 import type { DocumentRecord, Visit } from "@/lib/types";
+import { findingsFrom, TeethFields, toothRows } from "./TeethFields";
 
 const KIND_LABEL: Record<string, string> = { prescription: "Case sheet", extra_page: "Extra page", pharmacy_receipt: "Pharmacy receipt", other: "Other", scan: "Scan" };
 
@@ -25,48 +28,61 @@ function EditVisitModal({ visit, onClose }: { visit: Visit; onClose: () => void 
   const [diagnosis, setDiagnosis] = useState(visit.diagnosis ?? "");
   const [meds, setMeds] = useState(visit.medications.join("\n"));
   const [summary, setSummary] = useState(visit.summary ?? "");
+  const [rows, setRows] = useState(() => toothRows(visit.findings));
+  const [error, setError] = useState<string | null>(null);
+
+  const save = () => {
+    let findings;
+    try {
+      findings = findingsFrom(rows);
+    } catch (e) {
+      return setError((e as Error).message);
+    }
+    setError(null);
+    update.mutate(
+      {
+        id: visit.id,
+        diagnosis: diagnosis.trim() || null,
+        summary: summary.trim() || null,
+        medications: meds
+          .split("\n")
+          .map((m) => m.trim())
+          .filter(Boolean),
+        findings,
+      },
+      { onSuccess: () => (toast.success("Visit updated"), onClose()), onError: (e) => setError(e.message) },
+    );
+  };
+
   return (
     <Modal
       open
       onClose={onClose}
+      size="lg"
       title="Edit visit"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            loading={update.isPending}
-            onClick={() =>
-              update.mutate(
-                {
-                  id: visit.id,
-                  diagnosis,
-                  summary,
-                  medications: meds
-                    .split("\n")
-                    .map((m) => m.trim())
-                    .filter(Boolean),
-                },
-                { onSuccess: () => (toast.success("Visit updated"), onClose()), onError: (e) => toast.error(e.message) },
-              )
-            }
-          >
+          <Button loading={update.isPending} onClick={save}>
             Save
           </Button>
         </>
       }
     >
       <div className="space-y-4">
+        {error && <Notice tone="red">{error}</Notice>}
         <Field label="Diagnosis / findings">
           <Textarea rows={3} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} />
         </Field>
         <Field label="Medications" hint="One per line, with dosage">
           <Textarea rows={4} value={meds} onChange={(e) => setMeds(e.target.value)} />
         </Field>
-        <Field label="Summary">
-          <Textarea rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} />
+        <Field label="Treatment notes">
+          <Textarea rows={3} value={summary} onChange={(e) => setSummary(e.target.value)} />
         </Field>
+        <TeethFields rows={rows} onChange={setRows} />
       </div>
     </Modal>
   );
@@ -150,8 +166,22 @@ export function VisitCard({ visit, canEdit }: { visit: Visit; canEdit: boolean }
         </div>
       </div>
 
-      <h4 className="font-display text-base font-semibold leading-snug text-ink">{visit.diagnosis ?? <span className="font-sans text-sm font-normal text-ink-faint">No diagnosis recorded.</span>}</h4>
-      {visit.summary && visit.summary !== visit.diagnosis && <p className="text-sm text-ink-soft">{visit.summary}</p>}
+      {visit.diagnosis && <h4 className="font-display text-base font-semibold leading-snug text-ink">{visit.diagnosis}</h4>}
+      {visit.summary && visit.summary !== visit.diagnosis && <p className={clsx("whitespace-pre-line text-sm", visit.diagnosis ? "text-ink-soft" : "text-ink")}>{visit.summary}</p>}
+      {!visit.diagnosis && !visit.summary && !visit.findings.length && <p className="text-sm text-ink-faint">No diagnosis recorded.</p>}
+      {visit.findings.length > 0 && (
+        <ul className="grid gap-1 text-[13px] leading-snug text-ink-soft">
+          {visit.findings.map((f, i) => (
+            <li key={i}>
+              <b className="font-semibold text-ink">
+                {f.tooth} {TOOTH_STATUS[f.status].label}
+                {f.planned && " (to do)"}
+              </b>{" "}
+              · {f.text}
+            </li>
+          ))}
+        </ul>
+      )}
       {visit.medications.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-0.5 inline-flex items-center gap-1 text-xs text-ink-faint">

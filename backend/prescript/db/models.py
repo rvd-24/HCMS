@@ -181,9 +181,17 @@ class Visit(ClinicOwned, Base):
 TOOTH_STATUSES = ("implant", "missing", "crown", "rct", "filled", "caries", "noted")
 
 
+def is_tooth(n) -> bool:
+    """FDI: permanent 11–48, primary 51–85."""
+    if not isinstance(n, int):
+        return False
+    quadrant, position = divmod(n, 10)
+    return (1 <= quadrant <= 4 and 1 <= position <= 8) or (5 <= quadrant <= 8 and 1 <= position <= 5)
+
+
 class ToothFinding(ClinicOwned, Base):
-    """How one tooth stood at the end of a visit, or what it still needed. Imported records have
-    these; for other visits the tooth chart reads the notes instead."""
+    """How one tooth stood at the end of a visit, or what it still needed. Imported records and
+    consultations typed in the app have these; without any, the tooth chart reads the visit's notes."""
     __tablename__ = "tooth_findings"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     visit_id: Mapped[str] = mapped_column(ForeignKey("visits.id"), index=True)

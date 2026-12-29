@@ -23,6 +23,7 @@ import type {
   WhatsAppTemplate,
   User,
   Visit,
+  VisitFinding,
   PatientNotification,
 } from "./types";
 
@@ -195,6 +196,13 @@ export function useDeleteScan() {
 }
 
 // Visits
+export function useCreateVisit() {
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (body: { patient_id: string; doctor_id: string | null; visit_date: string; summary: string | null; findings: VisitFinding[] }) => api.post<Visit>("/visits", body),
+    onSuccess: () => inv(keys.visits, keys.patients, keys.dashboard, keys.audit),
+  });
+}
 export function useUpdateVisit() {
   const inv = useInvalidate();
   return useMutation({

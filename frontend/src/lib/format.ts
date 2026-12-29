@@ -1,4 +1,4 @@
-import { differenceInYears, format, isToday, isTomorrow, isYesterday, parseISO } from "date-fns";
+import { format, isToday, isTomorrow, isYesterday, parseISO } from "date-fns";
 import type { AppointmentStatus, DoctorStatus } from "./types";
 
 export const parse = (iso: string) => parseISO(iso);
@@ -23,10 +23,6 @@ export function fmtRelativeDay(iso: string) {
 export function fmtDateTime(iso: string | null | undefined) {
   if (!iso) return "—";
   return `${fmtRelativeDay(iso)}, ${fmtTime(iso)}`;
-}
-
-export function age(dob: string | null) {
-  return dob ? differenceInYears(new Date(), parseISO(dob)) : null;
 }
 
 /** Local datetime string for the API (backend stores clinic-local naive times). */

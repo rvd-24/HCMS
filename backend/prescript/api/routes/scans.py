@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ...db import get_db
-from ...db.models import SCAN_KINDS, Scan, User
+from ...db.models import SCAN_KINDS, Scan, User, is_tooth
 from ...services.documents import UploadError, save_upload
 from ...services.records import audit, remove_file
 from ..deps import current_user, get_accessible_patient
@@ -16,18 +16,12 @@ from ..serializers import scan_out
 router = APIRouter(tags=["scans"])
 
 
-def _is_tooth(n: int) -> bool:
-    """FDI: permanent 11–48, primary 51–85."""
-    q, i = divmod(n, 10)
-    return (1 <= q <= 4 and 1 <= i <= 8) or (5 <= q <= 8 and 1 <= i <= 5)
-
-
 def _parse_teeth(raw: str) -> list:
     teeth = []
     for part in raw.replace(";", ",").replace(" ", ",").split(","):
         if not part:
             continue
-        if not part.isdigit() or not _is_tooth(int(part)):
+        if not part.isdigit() or not is_tooth(int(part)):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{part} isn't an FDI tooth number (11–48)")
         if int(part) not in teeth:
             teeth.append(int(part))

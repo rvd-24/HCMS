@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
-from ..db.models import APPOINTMENT_STATUSES, DOCTOR_STATUSES
+from ..db.models import APPOINTMENT_STATUSES, DOCTOR_STATUSES, TOOTH_STATUSES, is_tooth
 
 AppointmentStatus = Literal[APPOINTMENT_STATUSES]  # type: ignore[valid-type]
 DoctorStatus = Literal[DOCTOR_STATUSES]  # type: ignore[valid-type]
@@ -232,6 +232,19 @@ class DocumentConfirm(BaseModel):
     send_to_pharmacy: bool = False
 
 
+def _known_tooth(value: int) -> int:
+    if not is_tooth(value):
+        raise ValueError(f"{value} isn't an FDI tooth number (11–48)")
+    return value
+
+
+class ToothFindingIn(BaseModel):
+    tooth: Annotated[int, AfterValidator(_known_tooth)]
+    status: Literal[TOOTH_STATUSES]  # type: ignore[valid-type]
+    planned: bool = False
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
 class VisitIn(BaseModel):
     patient_id: str
     doctor_id: Optional[str] = None
@@ -240,6 +253,7 @@ class VisitIn(BaseModel):
     diagnosis: Optional[str] = None
     medications: List[str] = []
     summary: Optional[str] = None
+    findings: List[ToothFindingIn] = []
 
 
 class VisitPatch(BaseModel):
@@ -249,3 +263,4 @@ class VisitPatch(BaseModel):
     diagnosis: Optional[str] = None
     medications: Optional[List[str]] = None
     summary: Optional[str] = None
+    findings: Optional[List[ToothFindingIn]] = None  # replaces them all; None leaves them

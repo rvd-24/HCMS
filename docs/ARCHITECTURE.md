@@ -61,9 +61,11 @@ to approve" (status `requested`, which holds no slot and sends nothing until app
 Details and a 3D mouth (Bite / Teeth / Upper / Lower, FDI numbering) in the centre; the Scans card
 lists all the patient's radiographs, and picking a tooth opens its own. Scans live in the `scans` table (the image is a `Document` of kind
 `scan`): an intraoral X-ray lists the teeth it shows, an OPG shows every tooth. Below: timeline,
-appointments, medications and documents tabs. The tooth chart is read from the visit notes
-(`frontend/src/lib/teeth.ts`), except for imported visits, which carry their own `tooth_findings`. Editing
-such a visit's diagnosis or summary drops its findings, and the chart follows the notes again.
+appointments, medications and documents tabs. *Add consultation* records a visit without a prescription photo:
+treatment notes, teeth details and the day's scans (`ConsultationModal.tsx`). Teeth details, typed there, in *Edit visit*
+or imported, are saved as `tooth_findings` and drive the tooth chart; for a visit without any, the chart is read from its
+notes (`frontend/src/lib/teeth.ts`). The age comes from the birth date, or else from the age in the patient's notes
+plus the years since (`age_on` in `services/patients.py`).
 
 **Patient IDs**
 A patient saved without an ID gets `<clinic's initials>_<6 random digits>`, e.g. `DC_482913`
